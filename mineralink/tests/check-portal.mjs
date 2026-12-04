@@ -37,6 +37,7 @@ assert.ok(privacy.includes('Suivi facultatif des commissions') && terms.includes
 assert.ok(privacy.includes('Demande commerciale directe'), 'Direct prospect data must be described in privacy notice');
 assert.ok(portal.includes('id="signupConsent"'), 'New users must be informed about privacy and terms');
 assert.ok(portal.includes('id="emailLink"') && portal.includes('db.auth.signInWithOtp'), 'Passwordless account enrollment missing');
+assert.ok(portal.includes('id="setPasswordForm"') && portal.includes('db.auth.updateUser({password:p})'), 'Secure user-set password after first login missing');
 assert.ok(activation.includes('db.auth.verifyOtp') && activation.includes('is_mineralink_commission_admin') && activation.includes("window.history.replaceState"), 'Safe one-use email confirmation path missing');
 assert.ok(privacy.includes('Supabase Auth') && privacy.includes('demandes de devis'), 'Privacy notice must cover active client data');
 assert.ok(terms.includes('MineraLink RDC'), 'Missing service conditions');
