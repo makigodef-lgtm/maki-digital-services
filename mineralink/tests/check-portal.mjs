@@ -9,6 +9,7 @@ const portal = read('espace-client.html');
 const commercial = read('demande-service.html');
 const crm = read('suivi-demandes.html');
 const commissions = read('commissions.html');
+const activation = read('activation.html');
 const offers = read('offres.html');
 const offersEn = read('offres-en.html');
 const home = read('index.html');
@@ -35,10 +36,12 @@ assert.ok(portal.includes('href="commissions.html"'), 'Supplier and buyer portal
 assert.ok(privacy.includes('Suivi facultatif des commissions') && terms.includes('Commission d\'intermédiation et virement'), 'Commission privacy and terms disclosures missing');
 assert.ok(privacy.includes('Demande commerciale directe'), 'Direct prospect data must be described in privacy notice');
 assert.ok(portal.includes('id="signupConsent"'), 'New users must be informed about privacy and terms');
+assert.ok(portal.includes('id="emailLink"') && portal.includes('db.auth.signInWithOtp'), 'Passwordless account enrollment missing');
+assert.ok(activation.includes('db.auth.verifyOtp') && activation.includes('is_mineralink_commission_admin') && activation.includes("window.history.replaceState"), 'Safe one-use email confirmation path missing');
 assert.ok(privacy.includes('Supabase Auth') && privacy.includes('demandes de devis'), 'Privacy notice must cover active client data');
 assert.ok(terms.includes('MineraLink RDC'), 'Missing service conditions');
 assert.ok(installer.includes('Windows, macOS ou Linux') && installer.includes('iPhone et iPad'), 'Device installation guides incomplete');
-assert.ok(worker.includes("url.pathname.endsWith('/espace-client.html')") && worker.includes("url.pathname.endsWith('/suivi-demandes.html')") && worker.includes("url.pathname.endsWith('/commissions.html')"), 'Private account pages must not be cached by service worker');
+assert.ok(worker.includes("url.pathname.endsWith('/espace-client.html')") && worker.includes("url.pathname.endsWith('/suivi-demandes.html')") && worker.includes("url.pathname.endsWith('/commissions.html')") && worker.includes("url.pathname.endsWith('/activation.html')"), 'Private and activation pages must not be cached by service worker');
 assert.ok(worker.includes('./campagne.html'), 'Offline campaign landing must be listed');
 assert.ok(campaign.includes('id="whatsapp"') && campaign.includes('id="linkedin"') && campaign.includes('id="buyer"') && campaign.includes('id="supplier"'), 'Campaign social shares and funnels missing');
 assert.ok(buyerForm.includes('Origine de la prise de contact') && supplierForm.includes('Origine de la prise de contact'), 'Voluntary email campaign attribution missing');
@@ -70,14 +73,14 @@ const vmMatch=new Script(pureMatch[0]+"\nrankSupplierMatches({title:'Réparation
 assert.equal(vmMatch.length,1,'Unrelated suppliers must not be automatically suggested');
 assert.equal(vmMatch[0],'a','Relevant supplier must appear');
 
-for (const [filename, html] of [['demande-service',commercial],['suivi-demandes',crm],['commissions',commissions]]) {
+for (const [filename, html] of [['demande-service',commercial],['suivi-demandes',crm],['commissions',commissions],['activation',activation]]) {
   const m=html.match(/<script(?: type="module")?>([\s\S]*?)<\/script>/);
   assert.ok(m, 'Missing JS for '+filename);
   const withoutImport=m[1].replace(/^\s*import\s+\{createClient\}[^;]*;\s*/, '');
   new Script(withoutImport, {filename: filename+'.inline.js'});
 }
 
-for (const [name, html] of [['index.html', home], ['demande-service.html', commercial], ['suivi-demandes.html', crm], ['commissions.html', commissions], ['offres.html', offers], ['offres-en.html', offersEn], ['campagne.html', campaign], ['commencer.html', gettingStarted], ['espace-client.html', portal], ['installer.html', installer], ['confidentialite.html', privacy], ['conditions-utilisation.html', terms]]) {
+for (const [name, html] of [['index.html', home], ['demande-service.html', commercial], ['suivi-demandes.html', crm], ['commissions.html', commissions], ['activation.html', activation], ['offres.html', offers], ['offres-en.html', offersEn], ['campagne.html', campaign], ['commencer.html', gettingStarted], ['espace-client.html', portal], ['installer.html', installer], ['confidentialite.html', privacy], ['conditions-utilisation.html', terms]]) {
   for (const [, href] of html.matchAll(/href="([^"]+)"/g)) {
     if (!href || /^(?:https?:|mailto:|tel:|#)/.test(href)) continue;
     const pagePath = href.split(/[?#]/)[0];
