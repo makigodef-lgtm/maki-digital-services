@@ -57,9 +57,9 @@ assert.ok(scriptMatch, 'Missing module script');
 const moduleWithoutImport = scriptMatch[1].replace(/^\s*import\s+\{createClient\}[^;]*;\s*/, '');
 new Script(moduleWithoutImport, {filename: 'espace-client.inline.js'});
 for (const [filename, html] of [['demande-service',commercial],['suivi-demandes',crm]]) {
-  const m=html.match(/<script(?: type="module")?>([\\s\\S]*?)<\\/script>/);
+  const m=html.match(/<script(?: type="module")?>([\s\S]*?)<\/script>/);
   assert.ok(m, 'Missing JS for '+filename);
-  const withoutImport=m[1].replace(/^\\s*import\\s+\\{createClient\\}[^;]*;\\s*/, '');
+  const withoutImport=m[1].replace(/^\s*import\s+\{createClient\}[^;]*;\s*/, '');
   new Script(withoutImport, {filename: filename+'.inline.js'});
 }
 
