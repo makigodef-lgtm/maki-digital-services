@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#12353c"><title>Activation du compte MineraLink RDC</title>
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<style>*{box-sizing:border-box}body{background:#f3f7f5;color:#193840;font:16px/1.6 system-ui,-apple-system,Segoe UI,sans-serif;margin:0}header{background:#12353c;padding:18px;color:#fff}header a{color:#fff}main{max-width:620px;margin:55px auto;padding:0 20px}.box{background:#fff;padding:34px;border:1px solid #c9dcd4;border-radius:14px}h1{font:normal 35px Georgia,serif}p{overflow-wrap:anywhere}a{color:#086b5a}.small{font-size:13px;color:#607779}.error{color:#9b302b}#status{background:#e8f2ed;padding:14px;border-radius:8px}</style></head>
+<body><header><a href="index.html">← MineraLink RDC</a></header><main><div class="box">
+<h1>Activation sécurisée de votre compte</h1>
+<p id="status" role="status" aria-live="polite">Vérification du lien de confirmation…</p>
+<p class="small">Le lien est à usage unique. Il reste sur votre appareil : aucun code de confirmation n'est affiché ou enregistré sur cette page. Le compte administrateur est activé seulement pour le propriétaire de l'adresse confirmée.</p>
+<p><a href="espace-client.html">Retour à l'espace client</a></p>
+</div></main>
+<script type="module">
+import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.10/+esm';
+const status=document.getElementById('status');
+const hash=window.location.hash.slice(1);
+window.history.replaceState(null,'',window.location.pathname);
+const params=new URLSearchParams(hash);
+const token=params.get('token_hash')||'';
+const type=params.get('type')||'';
+const supported=new Set(['signup','magiclink','email','invite']);
+async function activate(){
+ if(!token||!supported.has(type))throw new Error('Lien incomplet ou déjà utilisé. Veuillez obtenir un nouveau lien de confirmation.');
+ const db=createClient('https://wzxollkidilsomrjqjja.supabase.co','sb_publishable_RFv75k97Plz4nQa4iFsGCg_qdt-5lYZ',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+ const {data,error}=await db.auth.verifyOtp({token_hash:token,type});
+ if(error)throw error;
+ if(!data?.user||data.user.email!=='makigodef@gmail.com'||!data.user.email_confirmed_at){
+   await db.auth.signOut();
+   throw new Error('Cette activation est réservée au compte administrateur confirmé de MineraLink.');
+ }
+ const {data:allowed,error:rpcError}=await db.rpc('is_mineralink_commission_admin');
+ if(rpcError||allowed!==true)throw new Error('Le compte est confirmé, mais les autorisations administratives restent à vérifier.');
+ status.textContent='Compte confirmé et accès administrateur vérifié. Ouverture de votre espace de commissions…';
+ window.location.replace('commissions.html');
+}
+activate().catch(err=>{status.classList.add('error');status.textContent='Activation impossible : '+(err?.message||'erreur de confirmation')+'. Aucun mot de passe ne doit être envoyé à ChatGPT.';});
+</script></body></html>
