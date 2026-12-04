@@ -1,0 +1,46 @@
+name: MineraLink commercial intake smoke test (one-time)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/mineralink-commercial-smoke.yml']
+permissions:
+  contents: read
+jobs:
+  intake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify real public intake and privacy, with synthetic data only
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const endpoint='https://wzxollkidilsomrjqjja.supabase.co/functions/v1/mineralink-request';
+          const origin='https://makigodef-lgtm.github.io';
+          const options=await fetch(endpoint,{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type'}});
+          console.log('preflight',options.status);
+          assert.equal(options.status,204);
+          assert.equal(options.headers.get('access-control-allow-origin'),origin);
+          const forbidden=await fetch(endpoint,{method:'POST',headers:{Origin:'https://untrusted.invalid','content-type':'application/json'},body:'{}'});
+          console.log('blocked other site',forbidden.status);
+          assert.equal(forbidden.status,403);
+          const payload={role:'supplier',service:'trial_supplier',company:'MINERALINK SYNTHETIC VALIDATION',
+            contact_name:'Validation technique',email:'probe+'+process.env.GITHUB_RUN_ID+'@example.invalid',
+            phone:'',province:'Kinshasa',requirements:'Demande fictive de contrôle technique : aucune prestation commerciale réelle.',
+            consent:true,website:''};
+          const response=await fetch(endpoint,{method:'POST',headers:{Origin:origin,'content-type':'application/json'},body:JSON.stringify(payload)});
+          const data=await response.json();
+          console.log('submitted',JSON.stringify({status:response.status,ok:data.ok,has_reference:!!data.reference,error:data.error||null}));
+          assert.equal(response.status,201);
+          assert.equal(data.ok,true);
+          assert.match(data.reference,/^[0-9a-f-]{36}$/);
+          const key='sb_publishable_RFv75k97Plz4nQa4iFsGCg_qdt-5lYZ';
+          const db=await fetch('https://wzxollkidilsomrjqjja.supabase.co/rest/v1/commercial_requests?select=id&limit=3',{
+            headers:{apikey:key,Origin:origin}
+          });
+          const content=await db.text();
+          console.log('anonymous database read',db.status,content.slice(0,150));
+          assert.ok(db.status===401||db.status===403||db.status===200);
+          if(db.status===200)assert.deepEqual(JSON.parse(content),[]);
+          console.log('PASS: live intake, origin restriction, privacy. Synthetic probe must be removed.');
+          JS
