@@ -26,7 +26,7 @@
 <div id="matchList" aria-live="polite"></div>
 </section>
 <section class="panel"><h2>Inviter un fournisseur à répondre</h2><p class="small">Un fournisseur inscrit peut vous communiquer son identifiant depuis son espace entreprise. Cette invitation n'est possible que pour une demande déposée par une entreprise dont vous êtes propriétaire. Les entreprises ne sont jamais présentées comme vérifiées sans contrôle documentaire.</p><form id="inviteForm"><label for="inviteRfq">Votre demande</label><select id="inviteRfq" required></select><label for="supplierId">Identifiant de l'entreprise fournisseur (UUID)</label><input id="supplierId" required maxlength="36" minlength="36" pattern="[0-9a-fA-F-]{36}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"><button type="submit">Envoyer l'invitation au fournisseur</button></form></section>
-<section class="panel"><h2>Mes demandes, invitations et devis</h2><button id="refresh" class="secondary">Actualiser les dossiers</button><div id="rfqList"></div></section>
+<section class="panel"><h2>Mes demandes, invitations et devis</h2><p class="small">Un devis peut être sélectionné et le fournisseur peut en accuser réception. Ce suivi ne vaut ni bon de commande contractuel, ni paiement, ni garantie de livraison. Les parties doivent convenir et signer séparément leur commande et leurs conditions de règlement.</p><button id="refresh" class="secondary">Actualiser les dossiers</button><div id="rfqList"></div></section>
 <section class="panel"><h2>Répondre à une invitation fournisseur</h2><p class="small">Seules les demandes auxquelles votre entreprise a été invitée peuvent recevoir une proposition.</p><form id="quoteForm"><label for="invitation">Demande reçue</label><select id="invitation" required></select><label for="amount">Montant</label><input id="amount" type="number" min="0" step="0.01" required><label for="quoteCurrency">Devise</label><select id="quoteCurrency"><option value="USD">USD</option><option value="CDF">CDF</option></select><label for="days">Délai (jours)</label><input id="days" type="number" min="0" max="3650" required><label for="notes">Précisions</label><textarea id="notes" maxlength="5000"></textarea><button type="submit">Transmettre mon devis</button></form></section></section>
 <p class="small">Assistance : <a href="mailto:makigodef@gmail.com">makigodef@gmail.com</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="conditions-utilisation.html">Conditions d’utilisation</a></p></main>
 <script type="module">
@@ -77,7 +77,7 @@ function renderMatches(){
 
 async function load(){const {data:{user}}=await db.auth.getUser();$('auth').classList.toggle('hide',!!user);$('app').classList.toggle('hide',!user);if(!user){message('Connectez-vous pour accéder à vos dossiers.');return}$('who').textContent=user.email||'Utilisateur connecté';await refresh()}
 async function refresh(){try{orgs=check(await db.from('organizations').select('id,name,kind,province').order('created_at',{ascending:false}));const orgBox=$('orgList');orgBox.replaceChildren();for(const o of orgs){const item=document.createElement('div');item.className='item';const p=document.createElement('p');p.textContent=o.name+' · '+o.kind+(o.province?' · '+o.province:'');item.append(p);if(o.kind!=='buyer'){const small=document.createElement('p');small.className='small';small.textContent='Identifiant fournisseur à transmettre aux acheteurs : '+o.id;item.append(small);const copy=document.createElement('button');copy.className='secondary';copy.type='button';copy.textContent='Copier mon identifiant fournisseur';copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(o.id);message('Identifiant copié. Vous pouvez le communiquer à un acheteur.')}catch(_){window.prompt('Copiez cet identifiant fournisseur :',o.id)}});item.append(copy)}orgBox.append(item)}if(!orgs.length)orgBox.textContent='Aucune entreprise enregistrée.';const directoryOrg=$('directoryOrg');directoryOrg.replaceChildren();for(const o of orgs.filter(x=>x.kind!=='buyer'))directoryOrg.add(new Option(o.name,o.id));directory=check(await db.from('supplier_directory').select('organization_id,display_name,specialization,province,published_at').order('published_at',{ascending:false}).limit(100));renderDirectory();const buyer=$('buyerOrg');buyer.replaceChildren();for(const o of orgs.filter(x=>x.kind!=='supplier')){const op=new Option(o.name,o.id);buyer.add(op)}
-const requests=check(await db.from('rfqs').select('id,title,description,delivery_location,currency,status,created_at,buyer_org_id').order('created_at',{ascending:false}).limit(100));const quotes=check(await db.from('quotes').select('id,rfq_id,supplier_org_id,amount,currency,lead_days,notes,status,created_at').order('created_at',{ascending:false}).limit(200));const box=$('rfqList');box.replaceChildren();const mineBuyer=new Set(orgs.filter(o=>o.kind!=='supplier').map(o=>o.id));const ownRfq=$('inviteRfq');ownRfq.replaceChildren();const matchSelect=$('matchRfq');const previouslySelected=matchSelect.value;matchSelect.replaceChildren();buyerRequests=requests.filter(r=>mineBuyer.has(r.buyer_org_id)&&['submitted','in_review','quoted'].includes(r.status));for(const r of buyerRequests){ownRfq.add(new Option(r.title+' · '+r.id,r.id));matchSelect.add(new Option(r.title+' · '+r.id,r.id));}if(buyerRequests.some(r=>r.id===previouslySelected))matchSelect.value=previouslySelected;if(!requests.length)box.textContent='Aucune demande accessible pour le moment.';for(const r of requests){const item=document.createElement('div');item.className='item';const p=document.createElement('p');p.textContent=r.title+' · '+r.status+' · Référence : '+r.id;item.append(p);
+const requests=check(await db.from('rfqs').select('id,title,description,delivery_location,currency,status,created_at,buyer_org_id').order('created_at',{ascending:false}).limit(100));const quotes=check(await db.from('quotes').select('id,rfq_id,supplier_org_id,amount,currency,lead_days,notes,status,created_at').order('created_at',{ascending:false}).limit(200));const quoteSelections=check(await db.from('quote_selections').select('id,rfq_id,quote_id,buyer_org_id,supplier_org_id,status,created_at,responded_at').order('created_at',{ascending:false}).limit(200));const box=$('rfqList');box.replaceChildren();const mineBuyer=new Set(orgs.filter(o=>o.kind!=='supplier').map(o=>o.id));const ownRfq=$('inviteRfq');ownRfq.replaceChildren();const matchSelect=$('matchRfq');const previouslySelected=matchSelect.value;matchSelect.replaceChildren();buyerRequests=requests.filter(r=>mineBuyer.has(r.buyer_org_id)&&['submitted','in_review','quoted'].includes(r.status));for(const r of buyerRequests){ownRfq.add(new Option(r.title+' · '+r.id,r.id));matchSelect.add(new Option(r.title+' · '+r.id,r.id));}if(buyerRequests.some(r=>r.id===previouslySelected))matchSelect.value=previouslySelected;if(!requests.length)box.textContent='Aucune demande accessible pour le moment.';for(const r of requests){const item=document.createElement('div');item.className='item';const p=document.createElement('p');p.textContent=r.title+' · '+r.status+' · Référence : '+r.id;item.append(p);
 const description=document.createElement('p');
 description.style.whiteSpace='pre-wrap';
 description.textContent=r.description;
@@ -86,8 +86,47 @@ const delivery=document.createElement('p');
 delivery.className='small';
 delivery.textContent=['Livraison : '+r.delivery_location,'Devise demandée : '+r.currency].join(' · ');
 item.append(delivery);
-const received=quotes.filter(q=>q.rfq_id===r.id);for(const q of received){const detail=document.createElement('p');detail.className='small';detail.textContent='Devis reçu : '+q.amount+' '+q.currency+' · Délai : '+q.lead_days+' jours · Fournisseur : '+q.supplier_org_id+' · État : '+q.status+(q.notes?' · Note : '+q.notes:'');item.append(detail)}box.append(item)}
-const membership=check(await db.from('memberships').select('organization_id'));const mine=new Set(membership.map(m=>m.organization_id));invites=check(await db.from('invitations').select('rfq_id,supplier_org_id')).filter(i=>mine.has(i.supplier_org_id));const sel=$('invitation');sel.replaceChildren();for(const i of invites){const r=requests.find(x=>x.id===i.rfq_id);sel.add(new Option((r?.title||'Demande')+' · '+i.supplier_org_id,i.rfq_id+'|'+i.supplier_org_id))}message('Connexion sécurisée active. Vos données sont enregistrées dans PostgreSQL.')}catch(e){message('Erreur de chargement : '+e.message,true)}}
+const received=quotes.filter(q=>q.rfq_id===r.id);
+const activeSelection=quoteSelections.find(qs=>qs.rfq_id===r.id&&['selected','supplier_acknowledged'].includes(qs.status));
+for(const q of received){
+ const detail=document.createElement('p');detail.className='small';
+ const previous=quoteSelections.find(qs=>qs.quote_id===q.id);
+ detail.textContent='Devis reçu : '+q.amount+' '+q.currency+' · Délai : '+q.lead_days+' jours · Fournisseur : '+q.supplier_org_id+' · État : '+q.status+(q.notes?' · Note : '+q.notes:'')+(previous?' · Sélection : '+previous.status:'');
+ item.append(detail);
+ if(mineBuyer.has(r.buyer_org_id)&&q.status==='submitted'&&!activeSelection){
+   const choose=document.createElement('button');choose.className='secondary';choose.type='button';choose.textContent='Sélectionner ce devis (sans commande ni paiement)';
+   choose.addEventListener('click',async()=>{
+     if(!window.confirm('Sélectionner ce devis ? Cette étape transmet une intention au fournisseur, mais ne vaut PAS commande ferme ni transfert de fonds.'))return;
+     try{check(await db.rpc('select_supplier_quote',{p_quote:q.id}));await refresh();message('Devis sélectionné. Le fournisseur peut confirmer sa réception. Aucun paiement ni commande contractuelle n’a été créé.')}
+     catch(e){message('Sélection refusée : '+e.message,true)}
+   });item.append(choose);
+ }
+}
+box.append(item)}
+const membership=check(await db.from('memberships').select('organization_id'));const mine=new Set(membership.map(m=>m.organization_id));invites=check(await db.from('invitations').select('rfq_id,supplier_org_id')).filter(i=>mine.has(i.supplier_org_id));
+const supplierSelections=quoteSelections.filter(qs=>mine.has(qs.supplier_org_id));
+if(supplierSelections.length){
+ const heading=document.createElement('h3');heading.textContent='Sélections de devis reçues par mes entreprises fournisseurs';box.append(heading);
+ for(const qs of supplierSelections){
+  const item=document.createElement('div');item.className='item';
+  const p=document.createElement('p');const q=quotes.find(q=>q.id===qs.quote_id);
+  p.textContent='Demande : '+(requests.find(r=>r.id===qs.rfq_id)?.title||qs.rfq_id)+' · Devis : '+(q?(q.amount+' '+q.currency):qs.quote_id)+' · Statut : '+qs.status;
+  item.append(p);
+  if(qs.status==='selected'){
+   for(const [accepted,label] of [[true,'Accuser réception de la sélection'],[false,'Décliner cette sélection']]){
+    const button=document.createElement('button');button.className='secondary';button.type='button';button.textContent=label;
+    button.addEventListener('click',async()=>{
+     if(!window.confirm(accepted?'Confirmer la réception de cette sélection sans créer un contrat ou paiement ?':'Décliner la sélection de ce devis ?'))return;
+     try{check(await db.rpc('respond_supplier_selection',{p_selection:qs.id,p_accept:accepted}));await refresh();message('Réponse fournisseur enregistrée. Toute commande doit être conclue séparément par écrit.')}
+     catch(e){message('Réponse impossible : '+e.message,true)}
+    });
+    item.append(button);
+   }
+  }
+  box.append(item);
+ }
+}
+const sel=$('invitation');sel.replaceChildren();for(const i of invites){const r=requests.find(x=>x.id===i.rfq_id);sel.add(new Option((r?.title||'Demande')+' · '+i.supplier_org_id,i.rfq_id+'|'+i.supplier_org_id))}message('Connexion sécurisée active. Vos données sont enregistrées dans PostgreSQL.')}catch(e){message('Erreur de chargement : '+e.message,true)}}
 $('authForm').addEventListener('submit',async e=>{e.preventDefault();try{const r=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});check(r);$('password').value='';await load()}catch(e){message('Connexion impossible : '+e.message,true)}});
 $('signup').addEventListener('click',async()=>{try{const email=$('email').value.trim(),password=$('password').value;if(!$('email').checkValidity())throw Error('Saisissez une adresse électronique valide.');if(password.length<12)throw Error('Utilisez au moins 12 caractères.');if(!$('signupConsent').checked)throw Error('Prenez connaissance des conditions et de la notice avant de créer votre compte.');const r=await db.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}});check(r);$('password').value='';message('Inscription enregistrée. Consultez votre boîte email pour confirmer votre compte si demandé.')}catch(e){const blocked=['email_address_not_authorized','over_email_send_rate_limit'].includes(e.code);message((blocked?'Envoi du courriel d’inscription indisponible. Vous pouvez utiliser les formulaires gratuits sans compte. Détail : ':'Inscription impossible : ')+e.message,true)}});
 $('logout').addEventListener('click',async()=>{await db.auth.signOut();orgs=[];invites=[];await load()});
