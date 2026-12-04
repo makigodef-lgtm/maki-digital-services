@@ -56,6 +56,13 @@ const scriptMatch = portal.match(/<script type="module">([\s\S]*?)<\/script>/);
 assert.ok(scriptMatch, 'Missing module script');
 const moduleWithoutImport = scriptMatch[1].replace(/^\s*import\s+\{createClient\}[^;]*;\s*/, '');
 new Script(moduleWithoutImport, {filename: 'espace-client.inline.js'});
+assert.ok(portal.includes('id="matchList"') && portal.includes('rankSupplierMatches'), 'Automatic RFQ supplier suggestions missing');
+const pureMatch=portal.match(/const matchingStopWords=[\s\S]*?(?=function renderMatches\(\))/);
+assert.ok(pureMatch, 'Missing supplier matching algorithm');
+const vmMatch=new Script(pureMatch[0]+"\nrankSupplierMatches({title:'Réparation de pompes',description:'Réparation de pompes centrifuges pour usine industrielle',delivery_location:'Kolwezi, Lualaba'},[{organization_id:'a',display_name:'Pompes Katanga',specialization:'Maintenance et réparation de pompes centrifuges',province:'Lualaba'},{organization_id:'b',display_name:'EPI Kinshasa',specialization:'Casques EPI et chaussures',province:'Kinshasa'}]).map(x=>x.organization_id)",{filename:'supplier-matching.test.js'}).runInNewContext();
+assert.equal(vmMatch.length,1,'Unrelated suppliers must not be automatically suggested');
+assert.equal(vmMatch[0],'a','Relevant supplier must appear');
+
 for (const [filename, html] of [['demande-service',commercial],['suivi-demandes',crm]]) {
   const m=html.match(/<script(?: type="module")?>([\s\S]*?)<\/script>/);
   assert.ok(m, 'Missing JS for '+filename);
