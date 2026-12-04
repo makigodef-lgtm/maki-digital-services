@@ -106,7 +106,29 @@ function render(){
    notify('Modification enregistrée pour la demande ML-'+x.id.slice(0,8).toUpperCase());
    await reload();
   });
-  box.append(save);target.append(box);
+  const proposal=node('button','Préparer une proposition par courriel','ghost');
+  proposal.type='button';
+  proposal.addEventListener('click',()=>{
+   const amount=Number(sum.value);
+   if(!Number.isFinite(amount)||amount<=0){notify('Saisissez d’abord un montant de devis positif, puis vérifiez le périmètre.',true);return;}
+   const ref='ML-'+x.id.slice(0,8).toUpperCase();
+   const subject='MineraLink RDC | Proposition de prestation '+ref;
+   const body=['Bonjour '+x.contact_name+',','',
+     'À la suite de votre demande '+ref+', je vous transmets notre proposition de prestation.',
+     'Entreprise : '+x.company,
+     'Service proposé : '+(titles[x.service]||x.service),
+     'Besoin exprimé : '+x.requirements,
+     'Périmètre et livrables précis à convenir par écrit avant engagement.',
+     'Montant indicatif proposé : '+amount.toFixed(2)+' USD, à confirmer après vérification des formalités et taxes applicables.',
+     'Calendrier : à convenir selon le besoin et les ressources disponibles.',
+     'Conditions : cette proposition ne déclenche aucun paiement, abonnement ou renouvellement automatique.',
+     'Si cette prestation vous convient, merci de répondre par écrit en précisant les livrables et les conditions acceptés.',
+     'Les instructions éventuelles de paiement ne seront transmises qu’après accord écrit et validation administrative.',
+     '','Cordialement,','Godefroy MAKI Nyavi','MineraLink RDC','+243 819 828 574',
+     'https://makigodef-lgtm.github.io/maki-digital-services/mineralink/'].join('\\n');
+   location.href='mailto:'+encodeURIComponent(x.email)+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
+  });
+  box.append(save,proposal);target.append(box);
  }
 }
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();const email=$('email').value.trim().toLowerCase();if(email!=='makigodef@gmail.com'){notify('Seul le compte administrateur autorisé peut accéder à cette page.',true);return;}
