@@ -50,6 +50,7 @@ for (const op of [
 ]) assert.ok(portal.includes(op), 'Missing flow operation: ' + op);
 assert.ok(portal.includes('options:{emailRedirectTo:'), 'Email confirmation redirect is not in signUp options');
 assert.ok(portal.includes("from('quote_selections')") && portal.includes("select_supplier_quote") && portal.includes("respond_supplier_selection"), 'Buyer quote-selection and supplier acknowledgement workflow missing');
+assert.ok(portal.includes('id="invitationInbox"') && portal.includes("const pending=invites.filter") && portal.includes("window.setInterval"), 'Supplier inbox and periodic checks missing');
 assert.ok(portal.includes('sb_publishable_'), 'Missing browser-safe publishable key');
 assert.ok(!portal.includes('sb_secret_'), 'Secret API key must not be in public HTML');
 
