@@ -1,0 +1,139 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#12353c"><title>Mes commissions et reversements | MineraLink RDC</title><link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f7f5;color:#16383c;font:15px/1.6 system-ui,Arial,sans-serif}
+header{background:#12353c;color:#fff;padding:20px}header a{color:#fff}.wrap{max-width:1000px;margin:auto;padding:0 20px}
+main{padding:35px 0 80px}h1{font:normal clamp(30px,5vw,46px)/1.13 Georgia,serif}
+.card{background:#fff;border:1px solid #c9ddd4;border-radius:12px;padding:24px;margin:18px 0}
+.notice{background:#fff5df;border-left:5px solid #b98c3d;padding:14px 16px;margin:19px 0}
+label{display:block;font-weight:700;font-size:14px;margin:12px 0 5px}
+input,textarea{width:100%;border:1px solid #a8bfb5;border-radius:7px;padding:11px;font:inherit;background:#fff}
+input[type=checkbox]{width:auto;flex-shrink:0;margin-top:5px}
+button{border:0;border-radius:7px;padding:11px 18px;background:#096d5d;color:#fff;font:700 14px system-ui;cursor:pointer;margin:10px 6px 0 0}
+button.secondary{background:#31565b}button:disabled{opacity:.55;cursor:wait}
+.small{font-size:13px;color:#586b6d}.status{padding:12px;border-radius:7px;background:#e7f2ed;display:none;margin:16px 0;overflow-wrap:anywhere}.status.show{display:block}.status.error{background:#ffe5e0;color:#822d22}
+.item{border:1px solid #c9ddd4;padding:20px;border-radius:10px;margin:18px 0;background:#fff}
+.item h3{font-size:20px;margin:0 0 9px}.badge{background:#e3efea;border-radius:20px;padding:3px 10px;display:inline-block;font-size:12px;font-weight:700}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:20px}.check{display:flex;gap:10px;align-items:flex-start;margin-top:12px}.hide{display:none!important}
+:focus-visible{outline:3px solid #d3a342;outline-offset:3px}
+@media(max-width:650px){.row{grid-template-columns:1fr}.item,.card{padding:17px}}
+</style></head><body>
+<header><div class="wrap"><a href="espace-client.html">← Espace client MineraLink RDC</a></div></header>
+<main class="wrap">
+<h1>Commissions et suivis de virements</h1>
+<p>Suivez les commissions convenues entre MineraLink et un fournisseur, à partir de devis sélectionnés. Le registre calcule les montants et enregistre les décisions, sans prélever d'argent.</p>
+<div class="notice"><strong>Important :</strong> ni cette page, ni votre RIB, ni le code SWIFT ne peuvent débiter le compte d'un fournisseur. Aucun transfert automatique vers Rawbank n'est actif. Un paiement ne peut être déclaré reçu qu'après vérification indépendante sur un relevé ou dans la banque. Une sélection de devis ne prouve pas une vente conclue, livrée ou payée.</div>
+<div id="msg" role="status" aria-live="polite" class="status"></div>
+<div id="login" class="card"><h2>Connexion requise</h2><p>Utilisez votre compte confirmé dans <a href="espace-client.html">l'espace sécurisé MineraLink</a>. Un administrateur gère les propositions de commission ; chaque fournisseur peut accepter ou refuser les siennes.</p><button id="loginLink" type="button" onclick="location.href='espace-client.html'">Me connecter dans l'espace client</button></div>
+<section id="app" class="hide"><div class="card"><strong id="who"></strong><p class="small">Les commissions sont visibles seulement par l'administration MineraLink et les fournisseurs concernés, selon les droits du serveur.</p><button id="reload" type="button" class="secondary">Actualiser les dossiers</button></div>
+<div id="cases"></div></section>
+<p class="small">Une commission est estimée sur la valeur du devis retenu, et non sur un paiement bancaire vérifié. Le montant contractuel, les frais éventuels et la taxation doivent être confirmés séparément. Pour recevoir les coordonnées Rawbank après accord, contactez <a href="mailto:makigodef@gmail.com">makigodef@gmail.com</a>. N'envoyez aucun code de banque ni mot de passe.</p>
+</main>
+<script type="module">
+import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.10/+esm';
+const db=createClient('https://wzxollkidilsomrjqjja.supabase.co','sb_publishable_RFv75k97Plz4nQa4iFsGCg_qdt-5lYZ',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+const $=id=>document.getElementById(id);
+const labels={
+ awaiting_terms:'Commission à négocier',proposed:'Proposition soumise au fournisseur',accepted:'Proposition acceptée',
+ declined:'Proposition refusée',awaiting_transfer:'Virement demandé',reported_transfer:'Virement déclaré par le fournisseur, NON VÉRIFIÉ',
+ bank_verified:'Crédit bancaire déclaré vérifié manuellement'
+};
+let currentAdmin=false;
+function notify(message,error=false){const box=$('msg');box.textContent=message;box.className='status show'+(error?' error':'');}
+function element(type,text){const e=document.createElement(type);if(text!==undefined)e.textContent=text;return e;}
+function inputField(label,type,value,placeholder=''){const wrap=element('div');const text=element('label',label);const field=document.createElement(type==='textarea'?'textarea':'input');if(type!=='textarea')field.type=type;field.value=value??'';field.placeholder=placeholder;wrap.append(text,field);return {wrap,field};}
+async function action(functionName,args,success){
+ const {error}=await db.rpc(functionName,args);
+ if(error)throw error;
+ notify(success);
+ await loadCases();
+}
+function actButton(label,callback){const b=element('button',label);b.type='button';b.addEventListener('click',async()=>{
+ b.disabled=true;
+ try{await callback()}catch(err){notify('Opération refusée : '+(err?.message||'erreur'),true)}
+ finally{b.disabled=false}
+ });return b;}
+function makeCard(c){
+ const root=element('article');root.className='item';
+ root.append(element('h3','Dossier CM-'+c.id.slice(0,8).toUpperCase()));
+ const stat=element('div',labels[c.status]||c.status);stat.className='badge';root.append(stat);
+ root.append(element('p','Devis de référence : '+c.quote_amount+' '+c.currency+' · Commission : '+(c.rate_percent===null?'À définir':c.rate_percent+' %')));
+ root.append(element('p','Commission estimative : '+(c.estimated_fee===null?'Non calculée':Number(c.estimated_fee).toFixed(2)+' '+c.currency)));
+ root.append(element('p','Entreprise fournisseur (référence) : '+c.supplier_org_id));
+ root.append(element('p','Dossier : '+c.selection_id));
+ const intro=element('p','Aucun prélèvement bancaire n’est déclenché par les actions suivantes.');intro.className='small';root.append(intro);
+ if(currentAdmin && (c.status==='awaiting_terms'||c.status==='declined')){
+  const {wrap,field}=inputField('Taux de commission à proposer au fournisseur (de 0,01 % à 30 %)', 'number','', 'Ex. 5');
+  field.min='0.01';field.max='30';field.step='0.01';root.append(wrap);
+  root.append(actButton('Proposer le taux au fournisseur',async()=>{
+   const rate=Number(field.value);
+   if(!Number.isFinite(rate)||rate<0.01||rate>30)throw Error('Saisissez un pourcentage compris entre 0,01 et 30.');
+   if(!window.confirm('Soumettre une PROPOSITION de commission au fournisseur ? Le fournisseur doit l’accepter ; aucun montant ne sera débité.'))return;
+   await action('propose_commission_rate',{p_case:c.id,p_rate:rate},'Proposition de commission enregistrée. Accord du fournisseur requis.');
+  }));
+ }
+ if(!currentAdmin && c.status==='proposed'){
+  root.append(element('p','Accepter signifie consentir au taux ci-dessus pour une rémunération distincte de MineraLink, sous réserve d’une opération réellement conclue, des documents contractuels applicables et des obligations réglementaires. Ce n’est ni un paiement ni une autorisation de prélèvement.'));
+  root.append(actButton('J’accepte cette proposition',async()=>{
+   if(!window.confirm('Confirmez-vous votre ACCORD au taux de commission affiché ? Aucun débit automatique ne sera effectué.'))return;
+   await action('respond_commission_proposal',{p_case:c.id,p_accept:true},'Votre acceptation est enregistrée.');
+  }));
+  root.append(actButton('Je refuse',async()=>{
+   if(!window.confirm('Refuser cette proposition de commission ?'))return;
+   await action('respond_commission_proposal',{p_case:c.id,p_accept:false},'Refus enregistré. Aucun paiement exigible dans le registre.');
+  }));
+ }
+ if(currentAdmin && c.status==='accepted'){
+  const check=element('input');check.type='checkbox';
+  const line=element('label');line.className='check';line.append(check,element('span','Je confirme avoir vérifié l’existence d’une opération réelle et l’accord commercial avant de demander un virement. Cette confirmation ne prouve pas que le client a payé le fournisseur.'));
+  root.append(line);
+  root.append(actButton('Préparer la demande de virement',async()=>{
+   if(!check.checked)throw Error('Veuillez vérifier le dossier commercial avant d’émettre la demande.');
+   if(!window.confirm('Faire passer le dossier en attente de virement ? Cela N’ENVOIE aucun ordre à Rawbank.'))return;
+   await action('request_commission_transfer',{p_case:c.id},'Dossier en attente de virement. Les coordonnées bancaires doivent être transmises par un canal privé autorisé.');
+  }));
+ }
+ if(!currentAdmin && c.status==='awaiting_transfer'){
+  root.append(element('p','Après votre virement bancaire volontaire vers les coordonnées transmises séparément par MineraLink, indiquez la référence du virement. Elle ne sera pas considérée comme une preuve de réception.'));
+  const {wrap,field}=inputField('Référence du virement effectué', 'text','','Ex. référence bancaire');root.append(wrap);
+  root.append(actButton('Déclarer le virement envoyé',async()=>{
+   if(field.value.trim().length<5)throw Error('Référence bancaire obligatoire.');
+   await action('report_commission_transfer',{p_case:c.id,p_reference:field.value.trim()},'Votre déclaration est enregistrée. MineraLink doit encore vérifier le crédit bancaire.');
+  }));
+ }
+ if(currentAdmin && ['awaiting_transfer','reported_transfer'].includes(c.status)){
+  root.append(element('p','La référence éventuellement transmise par le fournisseur est : '+(c.transfer_reference||'non communiquée')+'. Elle ne suffit pas à vérifier un paiement.'));
+  const {wrap,field}=inputField('Note de vérification réelle sur Rawbank (au moins 10 caractères ; ne jamais inscrire de mot de passe)', 'textarea','', 'Date, montant, référence du crédit visible dans Rawbank Online');
+  root.append(wrap);
+  const check=element('input');check.type='checkbox';
+  const line=element('label');line.className='check';line.append(check,element('span','J’ai personnellement constaté le crédit correspondant dans Rawbank Online ou sur un relevé bancaire authentique. Aucune simple capture de virement ne suffit.'));
+  root.append(line);
+  root.append(actButton('Enregistrer une vérification bancaire manuelle',async()=>{
+   if(!check.checked||field.value.trim().length<10)throw Error('La vérification bancaire et une note documentaire sont obligatoires.');
+   if(!window.confirm('Confirmez-vous avoir vu le crédit RÉELLEMENT reçu sur votre compte bancaire ? Cette action change uniquement le registre MineraLink.'))return;
+   await action('record_verified_bank_credit',{p_case:c.id,p_bank_evidence:field.value.trim()},'Crédit noté comme vérifié manuellement. Aucun débit ni virement n’a été créé par le site.');
+  }));
+ }
+ if(c.status==='bank_verified')root.append(element('p','Vérification manuelle consignée le '+new Date(c.verified_at).toLocaleDateString('fr-CD')+'. Il ne s’agit pas d’une vérification bancaire automatique.'));
+ return root;
+}
+async function loadCases(){
+ const {data,error}=await db.from('commission_cases').select('id,selection_id,rfq_id,quote_id,supplier_org_id,buyer_org_id,quote_amount,currency,rate_percent,estimated_fee,status,transfer_reference,verified_at,created_at').order('created_at',{ascending:false}).limit(100);
+ if(error){notify('Lecture impossible : '+error.message,true);return}
+ const holder=$('cases');holder.replaceChildren();
+ if(!(data||[]).length){holder.append(element('p','Aucun dossier de commission actuellement. Un dossier est ouvert automatiquement lorsqu’un fournisseur accuse réception d’une sélection de devis.'));return;}
+ for(const row of data)holder.append(makeCard(row));
+}
+async function start(){
+ const {data:{user},error}=await db.auth.getUser();
+ if(error||!user||!user.email_confirmed_at){$('login').classList.remove('hide');$('app').classList.add('hide');return}
+ const result=await db.rpc('is_mineralink_commission_admin');
+ currentAdmin=!result.error&&result.data===true;
+ $('login').classList.add('hide');$('app').classList.remove('hide');
+ $('who').textContent=user.email+(currentAdmin?' · Administration MineraLink':' · Compte fournisseur');
+ await loadCases();
+}
+$('reload').addEventListener('click',()=>loadCases().catch(err=>notify(err.message,true)));
+start().catch(err=>notify('Chargement interrompu : '+err.message,true));
+</script>
+</body></html>
