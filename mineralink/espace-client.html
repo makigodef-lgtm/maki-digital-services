@@ -27,7 +27,7 @@
 </section>
 <section class="panel"><h2>Inviter un fournisseur à répondre</h2><p class="small">Un fournisseur inscrit peut vous communiquer son identifiant depuis son espace entreprise. Cette invitation n'est possible que pour une demande déposée par une entreprise dont vous êtes propriétaire. Les entreprises ne sont jamais présentées comme vérifiées sans contrôle documentaire.</p><form id="inviteForm"><label for="inviteRfq">Votre demande</label><select id="inviteRfq" required></select><label for="supplierId">Identifiant de l'entreprise fournisseur (UUID)</label><input id="supplierId" required maxlength="36" minlength="36" pattern="[0-9a-fA-F-]{36}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"><button type="submit">Envoyer l'invitation au fournisseur</button></form></section>
 <section class="panel"><h2>Mes demandes, invitations et devis</h2><p class="small">Un devis peut être sélectionné et le fournisseur peut en accuser réception. Ce suivi ne vaut ni bon de commande contractuel, ni paiement, ni garantie de livraison. Les parties doivent convenir et signer séparément leur commande et leurs conditions de règlement.</p><button id="refresh" class="secondary">Actualiser les dossiers</button><div id="rfqList"></div></section>
-<section class="panel"><h2>Répondre à une invitation fournisseur</h2><p class="small">Seules les demandes auxquelles votre entreprise a été invitée peuvent recevoir une proposition.</p><form id="quoteForm"><label for="invitation">Demande reçue</label><select id="invitation" required></select><label for="amount">Montant</label><input id="amount" type="number" min="0" step="0.01" required><label for="quoteCurrency">Devise</label><select id="quoteCurrency"><option value="USD">USD</option><option value="CDF">CDF</option></select><label for="days">Délai (jours)</label><input id="days" type="number" min="0" max="3650" required><label for="notes">Précisions</label><textarea id="notes" maxlength="5000"></textarea><button type="submit">Transmettre mon devis</button></form></section></section>
+<section class="panel"><h2>Répondre à une invitation fournisseur</h2><p id="invitationCount" class="message" role="status" aria-live="polite">Chargement des invitations…</p><div id="invitationInbox"></div><p class="small">Seules les demandes auxquelles votre entreprise a été invitée peuvent recevoir une proposition.</p><form id="quoteForm"><label for="invitation">Demande reçue</label><select id="invitation" required></select><label for="amount">Montant</label><input id="amount" type="number" min="0" step="0.01" required><label for="quoteCurrency">Devise</label><select id="quoteCurrency"><option value="USD">USD</option><option value="CDF">CDF</option></select><label for="days">Délai (jours)</label><input id="days" type="number" min="0" max="3650" required><label for="notes">Précisions</label><textarea id="notes" maxlength="5000"></textarea><button type="submit">Transmettre mon devis</button></form></section></section>
 <p class="small">Assistance : <a href="mailto:makigodef@gmail.com">makigodef@gmail.com</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="conditions-utilisation.html">Conditions d’utilisation</a></p></main>
 <script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.10/+esm';
@@ -126,7 +126,29 @@ if(supplierSelections.length){
   box.append(item);
  }
 }
-const sel=$('invitation');sel.replaceChildren();for(const i of invites){const r=requests.find(x=>x.id===i.rfq_id);sel.add(new Option((r?.title||'Demande')+' · '+i.supplier_org_id,i.rfq_id+'|'+i.supplier_org_id))}message('Connexion sécurisée active. Vos données sont enregistrées dans PostgreSQL.')}catch(e){message('Erreur de chargement : '+e.message,true)}}
+const inbox=$('invitationInbox');inbox.replaceChildren();const sel=$('invitation');sel.replaceChildren();
+ const alreadyOffered=new Set(quotes.filter(q=>mine.has(q.supplier_org_id)&&q.status==='submitted').map(q=>q.rfq_id+'|'+q.supplier_org_id));
+ const pending=invites.filter(i=>!alreadyOffered.has(i.rfq_id+'|'+i.supplier_org_id));
+ $('invitationCount').textContent=pending.length?pending.length+' demande(s) de prix en attente de votre réponse.':'Aucune invitation fournisseur sans réponse pour le moment.';
+ for(const i of pending){
+  const r=requests.find(x=>x.id===i.rfq_id);
+  const label=(r?.title||'Demande')+' · '+(r?.delivery_location||'Zone non précisée');
+  sel.add(new Option(label+' · '+i.supplier_org_id,i.rfq_id+'|'+i.supplier_org_id));
+  const card=document.createElement('div');card.className='item';
+  const title=document.createElement('strong');title.textContent=label;card.append(title);
+  const description=document.createElement('p');description.style.whiteSpace='pre-wrap';
+  description.textContent=(r?.description||'Description indisponible')+(r?.currency?' · Devise demandée : '+r.currency:'');
+  card.append(description);
+  const button=document.createElement('button');button.className='secondary';button.type='button';
+  button.textContent='Préparer mon devis pour cette demande';
+  button.addEventListener('click',()=>{
+   sel.value=i.rfq_id+'|'+i.supplier_org_id;
+   $('quoteForm').scrollIntoView({behavior:'smooth',block:'center'});
+   message('Demande sélectionnée. Complétez votre montant et votre délai puis transmettez votre devis.');
+  });card.append(button);inbox.append(card);
+ }
+ if(!pending.length&&invites.length){const txt=document.createElement('p');txt.className='small';txt.textContent='Toutes vos invitations disponibles ont déjà reçu une proposition.';inbox.append(txt)}
+message('Connexion sécurisée active. Vos données sont enregistrées dans PostgreSQL.')}catch(e){message('Erreur de chargement : '+e.message,true)}}
 $('authForm').addEventListener('submit',async e=>{e.preventDefault();try{const r=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});check(r);$('password').value='';await load()}catch(e){message('Connexion impossible : '+e.message,true)}});
 $('signup').addEventListener('click',async()=>{try{const email=$('email').value.trim(),password=$('password').value;if(!$('email').checkValidity())throw Error('Saisissez une adresse électronique valide.');if(password.length<12)throw Error('Utilisez au moins 12 caractères.');if(!$('signupConsent').checked)throw Error('Prenez connaissance des conditions et de la notice avant de créer votre compte.');const r=await db.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}});check(r);$('password').value='';message('Inscription enregistrée. Consultez votre boîte email pour confirmer votre compte si demandé.')}catch(e){const blocked=['email_address_not_authorized','over_email_send_rate_limit'].includes(e.code);message((blocked?'Envoi du courriel d’inscription indisponible. Vous pouvez utiliser les formulaires gratuits sans compte. Détail : ':'Inscription impossible : ')+e.message,true)}});
 $('logout').addEventListener('click',async()=>{await db.auth.signOut();orgs=[];invites=[];await load()});
@@ -141,4 +163,6 @@ $('removeDirectory').addEventListener('click',async()=>{try{const organization_i
 $('inviteForm').addEventListener('submit',async e=>{e.preventDefault();try{const p_rfq=$('inviteRfq').value,p_supplier=$('supplierId').value.trim();if(!p_rfq)throw Error('Aucune demande soumise ne peut être invitée.');if(!$('supplierId').checkValidity())throw Error('L’identifiant fournisseur doit être un UUID valide.');check(await db.rpc('invite_supplier',{p_rfq,p_supplier}));e.target.reset();await refresh();message('Invitation enregistrée. Le fournisseur peut maintenant consulter la demande et proposer son devis.')}catch(e){message('Invitation non enregistrée : '+e.message,true)}});
 $('quoteForm').addEventListener('submit',async e=>{e.preventDefault();try{const [rfq_id,supplier_org_id]=$('invitation').value.split('|');if(!rfq_id||!supplier_org_id)throw Error('Aucune invitation disponible.');check(await db.from('quotes').insert({rfq_id,supplier_org_id,amount:Number($('amount').value),currency:$('quoteCurrency').value,lead_days:Number($('days').value),notes:$('notes').value}));e.target.reset();await refresh();message('Devis transmis et enregistré.')}catch(e){message('Devis non transmis : '+e.message,true)}});
 $('refresh').addEventListener('click',refresh);db.auth.onAuthStateChange(()=>{setTimeout(load,0)});load().catch(e=>message('Initialisation impossible : '+e.message,true));
+// Refresh on foreground so suppliers can see new invitations without signing out.
+window.setInterval(async()=>{if(document.visibilityState!=='visible'||!document.getElementById('app')||document.getElementById('app').classList.contains('hide'))return;try{await refresh()}catch(_){/* network errors reported by refresh */}},90000);
 </script><script>if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));</script></body></html>
