@@ -32,10 +32,10 @@ jobs:
       - name: Check commercial intake CORS preflight without storing data
         shell: bash
         run: |
-          code=$(curl --silent --show-error --location --max-time 20 -o /dev/null -w '%{http_code}' -X OPTIONS \\
-            -H 'Origin: https://makigodef-lgtm.github.io' \\
-            -H 'Access-Control-Request-Method: POST' \\
-            -H 'Access-Control-Request-Headers: content-type' \\
+          code=$(curl --silent --show-error --location --max-time 20 -o /dev/null -w '%{http_code}' -X OPTIONS \
+            -H 'Origin: https://makigodef-lgtm.github.io' \
+            -H 'Access-Control-Request-Method: POST' \
+            -H 'Access-Control-Request-Headers: content-type' \
             https://wzxollkidilsomrjqjja.supabase.co/functions/v1/mineralink-request)
           test "$code" = 204 || { echo "Commercial intake preflight failed: $code"; exit 1; }
           echo "Commercial intake accepted the authorized website origin"
