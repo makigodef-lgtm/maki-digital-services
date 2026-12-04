@@ -1,0 +1,52 @@
+name: MineraLink one-time browser funnel test
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/mineralink-browser-once.yml']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install browser testing tool
+        run: |
+          npm install --no-save playwright@1.57.0
+          npx playwright install --with-deps chromium
+      - name: Test actual English-language form and record synthetic request
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({headless:true});
+          try{
+            const page=await browser.newPage({viewport:{width:390,height:844}});
+            await page.goto('https://makigodef-lgtm.github.io/maki-digital-services/mineralink/demande-service.html?lang=en&role=supplier&service=trial_supplier',{waitUntil:'domcontentloaded',timeout:45000});
+            assert.equal(await page.locator('#role').inputValue(),'supplier');
+            assert.equal(await page.locator('#service').inputValue(),'trial_supplier');
+            assert.equal(await page.locator('html').getAttribute('lang'),'en');
+            const email='browser-probe-'+process.env.GITHUB_RUN_ID+'@example.invalid';
+            await page.locator('#company').fill('MINERALINK BROWSER TEST');
+            await page.locator('#contact_name').fill('Test Workflow');
+            await page.locator('#email').fill(email);
+            await page.locator('#province').fill('Lualaba');
+            await page.locator('#requirements').fill('This is an authorized synthetic website test, no real commercial enquiry or payment intended.');
+            await page.locator('#consent').check();
+            const [response]=await Promise.all([
+              page.waitForResponse(r=>r.url().includes('/functions/v1/mineralink-request')&&r.request().method()==='POST',{timeout:25000}),
+              page.locator('#submit').click()
+            ]);
+            assert.equal(response.status(),201);
+            const status=await page.locator('#status').innerText();
+            assert.match(status,/ML-[A-F0-9]{8}/);
+            console.log('BROWSER PASS: English selected, mobile form submitted, server returned 201, reference visible.');
+            await page.goto('https://makigodef-lgtm.github.io/maki-digital-services/mineralink/offres.html',{waitUntil:'domcontentloaded'});
+            const b=page.locator('button[data-service*="Essai fournisseur"]').first();
+            await b.click();
+            await page.waitForURL(/demande-service.html.*service=trial_supplier/);
+            console.log('BROWSER PASS: French supplier offer routes to live form.');
+          } finally { await browser.close(); }
+          JS
