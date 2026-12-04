@@ -8,6 +8,7 @@ const read = file => readFileSync(join(root, file), 'utf8');
 const portal = read('espace-client.html');
 const commercial = read('demande-service.html');
 const crm = read('suivi-demandes.html');
+const commissions = read('commissions.html');
 const offers = read('offres.html');
 const offersEn = read('offres-en.html');
 const home = read('index.html');
@@ -28,12 +29,16 @@ assert.ok(portal.includes('rel="manifest"'), 'Client portal missing install mani
 assert.ok(commercial.includes('mineralink-request') && commercial.includes('consent') && commercial.includes('reference'), 'Direct commercial request capture is missing');
 assert.ok(commercial.includes('mailto:') && offers.includes('demande-service.html') && offersEn.includes('demande-service.html'), 'Commercial enquiry path or fallback missing');
 assert.ok(crm.includes("from('commercial_requests')") && crm.includes('verified_by_bank'), 'Private sales and verified payments workflow missing');
+assert.ok(commissions.includes("from('commission_cases')") && commissions.includes('propose_commission_rate') && commissions.includes('respond_commission_proposal') && commissions.includes('record_verified_bank_credit'), 'Consensual commissions dashboard incomplete');
+assert.ok(commissions.includes('Aucun transfert automatique') || commissions.includes('Aucun prélèvement bancaire'), 'Dashboard must not claim a real automatic bank transfer');
+assert.ok(portal.includes('href="commissions.html"'), 'Supplier and buyer portal must link to commission dashboard');
+assert.ok(privacy.includes('Suivi facultatif des commissions') && terms.includes('Commission d\'intermédiation et virement'), 'Commission privacy and terms disclosures missing');
 assert.ok(privacy.includes('Demande commerciale directe'), 'Direct prospect data must be described in privacy notice');
 assert.ok(portal.includes('id="signupConsent"'), 'New users must be informed about privacy and terms');
 assert.ok(privacy.includes('Supabase Auth') && privacy.includes('demandes de devis'), 'Privacy notice must cover active client data');
 assert.ok(terms.includes('MineraLink RDC'), 'Missing service conditions');
 assert.ok(installer.includes('Windows, macOS ou Linux') && installer.includes('iPhone et iPad'), 'Device installation guides incomplete');
-assert.ok(worker.includes("url.pathname.endsWith('/espace-client.html')") && worker.includes("url.pathname.endsWith('/suivi-demandes.html')"), 'Private account pages must not be cached by service worker');
+assert.ok(worker.includes("url.pathname.endsWith('/espace-client.html')") && worker.includes("url.pathname.endsWith('/suivi-demandes.html')") && worker.includes("url.pathname.endsWith('/commissions.html')"), 'Private account pages must not be cached by service worker');
 assert.ok(worker.includes('./campagne.html'), 'Offline campaign landing must be listed');
 assert.ok(campaign.includes('id="whatsapp"') && campaign.includes('id="linkedin"') && campaign.includes('id="buyer"') && campaign.includes('id="supplier"'), 'Campaign social shares and funnels missing');
 assert.ok(buyerForm.includes('Origine de la prise de contact') && supplierForm.includes('Origine de la prise de contact'), 'Voluntary email campaign attribution missing');
@@ -65,14 +70,14 @@ const vmMatch=new Script(pureMatch[0]+"\nrankSupplierMatches({title:'Réparation
 assert.equal(vmMatch.length,1,'Unrelated suppliers must not be automatically suggested');
 assert.equal(vmMatch[0],'a','Relevant supplier must appear');
 
-for (const [filename, html] of [['demande-service',commercial],['suivi-demandes',crm]]) {
+for (const [filename, html] of [['demande-service',commercial],['suivi-demandes',crm],['commissions',commissions]]) {
   const m=html.match(/<script(?: type="module")?>([\s\S]*?)<\/script>/);
   assert.ok(m, 'Missing JS for '+filename);
   const withoutImport=m[1].replace(/^\s*import\s+\{createClient\}[^;]*;\s*/, '');
   new Script(withoutImport, {filename: filename+'.inline.js'});
 }
 
-for (const [name, html] of [['index.html', home], ['demande-service.html', commercial], ['suivi-demandes.html', crm], ['offres.html', offers], ['offres-en.html', offersEn], ['campagne.html', campaign], ['commencer.html', gettingStarted], ['espace-client.html', portal], ['installer.html', installer], ['confidentialite.html', privacy], ['conditions-utilisation.html', terms]]) {
+for (const [name, html] of [['index.html', home], ['demande-service.html', commercial], ['suivi-demandes.html', crm], ['commissions.html', commissions], ['offres.html', offers], ['offres-en.html', offersEn], ['campagne.html', campaign], ['commencer.html', gettingStarted], ['espace-client.html', portal], ['installer.html', installer], ['confidentialite.html', privacy], ['conditions-utilisation.html', terms]]) {
   for (const [, href] of html.matchAll(/href="([^"]+)"/g)) {
     if (!href || /^(?:https?:|mailto:|tel:|#)/.test(href)) continue;
     const pagePath = href.split(/[?#]/)[0];
