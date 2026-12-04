@@ -19,6 +19,12 @@
 <label class="small"><input id="directoryConsent" type="checkbox" required>J'autorise la publication de ces informations professionnelles dans le répertoire réservé aux membres connectés. Je comprends que la fiche restera non vérifiée tant que les pièces n'auront pas été contrôlées.</label>
 <button type="submit">Publier ou mettre à jour ma fiche</button><button id="removeDirectory" type="button" class="secondary">Retirer ma fiche du répertoire</button></form>
 </section>
+<section class="panel"><h2>Rapprochement automatique des besoins et des fournisseurs</h2>
+<p class="small">À partir du produit ou service recherché, MineraLink propose les fiches fournisseurs dont les spécialités déclarées correspondent à votre demande. La zone d'intervention améliore le classement. Les résultats sont indicatifs et ne constituent pas une certification. Aucun dossier n'est communiqué à un fournisseur sans votre décision d'envoyer une invitation.</p>
+<label for="matchRfq">Choisir une demande à rapprocher</label><select id="matchRfq"></select>
+<button id="showMatches" type="button" class="secondary">Trouver les fournisseurs compatibles</button>
+<div id="matchList" aria-live="polite"></div>
+</section>
 <section class="panel"><h2>Inviter un fournisseur à répondre</h2><p class="small">Un fournisseur inscrit peut vous communiquer son identifiant depuis son espace entreprise. Cette invitation n'est possible que pour une demande déposée par une entreprise dont vous êtes propriétaire. Les entreprises ne sont jamais présentées comme vérifiées sans contrôle documentaire.</p><form id="inviteForm"><label for="inviteRfq">Votre demande</label><select id="inviteRfq" required></select><label for="supplierId">Identifiant de l'entreprise fournisseur (UUID)</label><input id="supplierId" required maxlength="36" minlength="36" pattern="[0-9a-fA-F-]{36}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"><button type="submit">Envoyer l'invitation au fournisseur</button></form></section>
 <section class="panel"><h2>Mes demandes, invitations et devis</h2><button id="refresh" class="secondary">Actualiser les dossiers</button><div id="rfqList"></div></section>
 <section class="panel"><h2>Répondre à une invitation fournisseur</h2><p class="small">Seules les demandes auxquelles votre entreprise a été invitée peuvent recevoir une proposition.</p><form id="quoteForm"><label for="invitation">Demande reçue</label><select id="invitation" required></select><label for="amount">Montant</label><input id="amount" type="number" min="0" step="0.01" required><label for="quoteCurrency">Devise</label><select id="quoteCurrency"><option value="USD">USD</option><option value="CDF">CDF</option></select><label for="days">Délai (jours)</label><input id="days" type="number" min="0" max="3650" required><label for="notes">Précisions</label><textarea id="notes" maxlength="5000"></textarea><button type="submit">Transmettre mon devis</button></form></section></section>
@@ -26,14 +32,52 @@
 <script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.10/+esm';
 const db=createClient('https://wzxollkidilsomrjqjja.supabase.co','sb_publishable_RFv75k97Plz4nQa4iFsGCg_qdt-5lYZ',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
-const $=id=>document.getElementById(id);let orgs=[],invites=[],directory=[];
+const $=id=>document.getElementById(id);let orgs=[],invites=[],directory=[],buyerRequests=[];
 function message(t,bad=false){$('msg').textContent=t;$('msg').className='message'+(bad?' error':'')}
 function check(result){if(result.error)throw result.error;return result.data}
 function renderDirectory(){const target=$('directoryList');target.replaceChildren();const q=$('directorySearch').value.trim().toLocaleLowerCase('fr');const found=directory.filter(d=>(d.display_name+' '+d.specialization+' '+d.province).toLocaleLowerCase('fr').includes(q)).slice(0,50);if(!found.length){target.textContent='Aucune fiche correspondant à cette recherche pour le moment.';return}for(const d of found){const item=document.createElement('div');item.className='item';const h=document.createElement('strong');h.textContent=d.display_name;const info=document.createElement('p');info.className='small';info.textContent=d.province+' · '+d.specialization+' · Déclaration non vérifiée';const btn=document.createElement('button');btn.type='button';btn.textContent='Choisir ce fournisseur pour ma demande';btn.addEventListener('click',()=>{$('supplierId').value=d.organization_id;$('supplierId').focus();message('Fournisseur sélectionné. Choisissez une de vos demandes, puis envoyez l’invitation.')});item.append(h,info,btn);target.append(item)}}
 
+// Match published, unverified supplier descriptions to the buyer's own RFQ.
+const matchingStopWords=new Set(['avec','pour','dans','chez','besoin','produit','produits','service','services','industriel','industriels','industrielle','industrielles','fourniture','fournitures','demande','livraison','quantite','quantites','echeance','entreprise','entreprises','achat','achats','urgent','urgente','devis','compris','recherche','materiel','materiels']);
+function normalizeMatch(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
+function termsMatch(s){return [...new Set(normalizeMatch(s).split(/\s+/).filter(w=>w.length>=3&&!matchingStopWords.has(w)).map(w=>w.length>=5&&w.endsWith('s')?w.slice(0,-1):w))]}
+function rankSupplierMatches(request,entries){
+ const need=new Set(termsMatch(request.title+' '+request.description));
+ const place=normalizeMatch(request.delivery_location);
+ return entries.map(supplier=>{
+   const common=termsMatch(supplier.specialization).filter(word=>need.has(word));
+   const provinces=normalizeMatch(supplier.province).split(/\s+/).filter(w=>w.length>=4);
+   const areaMatches=provinces.some(word=>place.includes(word));
+   return {...supplier,common,areaMatches,score:common.length*5+(areaMatches?2:0)};
+ }).filter(supplier=>supplier.common.length>0)
+   .sort((a,b)=>b.score-a.score||a.display_name.localeCompare(b.display_name)).slice(0,10);
+}
+function renderMatches(){
+ const target=$('matchList');target.replaceChildren();
+ const request=buyerRequests.find(r=>r.id===$('matchRfq').value);
+ if(!request){target.textContent='Enregistrez et soumettez d’abord une demande depuis votre entreprise acheteuse.';return;}
+ if(!directory.length){target.textContent='Aucun fournisseur n’a encore volontairement publié sa fiche. Le rapprochement sera disponible dès les premières inscriptions.';return;}
+ const candidates=rankSupplierMatches(request,directory);
+ if(!candidates.length){target.textContent='Aucune spécialité déclarée ne correspond actuellement aux mots clés de cette demande. Consultez le répertoire ou contactez MineraLink pour une recherche sur mesure.';return;}
+ const intro=document.createElement('p');intro.className='small';intro.textContent=candidates.length+' correspondance(s) indicative(s), classée(s) selon les compétences déclarées. Invitations envoyées uniquement par vous.';target.append(intro);
+ for(const supplier of candidates){
+   const item=document.createElement('div');item.className='item';
+   const h=document.createElement('strong');h.textContent=supplier.display_name;item.append(h);
+   const details=document.createElement('p');details.className='small';details.textContent=supplier.specialization+' · '+supplier.province+' · Mots clés : '+supplier.common.join(', ')+(supplier.areaMatches?' · Zone compatible':'')+' · NON VÉRIFIÉ';item.append(details);
+   const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='Préparer une invitation';
+   button.addEventListener('click',()=>{
+     $('supplierId').value=supplier.organization_id;
+     $('inviteRfq').value=request.id;
+     $('inviteForm').scrollIntoView({behavior:'smooth',block:'center'});
+     message('Fournisseur sélectionné : vérifiez sa fiche et confirmez vous-même l’envoi de l’invitation. Aucun envoi automatique.');
+   });
+   item.append(button);target.append(item);
+ }
+}
+
 async function load(){const {data:{user}}=await db.auth.getUser();$('auth').classList.toggle('hide',!!user);$('app').classList.toggle('hide',!user);if(!user){message('Connectez-vous pour accéder à vos dossiers.');return}$('who').textContent=user.email||'Utilisateur connecté';await refresh()}
 async function refresh(){try{orgs=check(await db.from('organizations').select('id,name,kind,province').order('created_at',{ascending:false}));const orgBox=$('orgList');orgBox.replaceChildren();for(const o of orgs){const item=document.createElement('div');item.className='item';const p=document.createElement('p');p.textContent=o.name+' · '+o.kind+(o.province?' · '+o.province:'');item.append(p);if(o.kind!=='buyer'){const small=document.createElement('p');small.className='small';small.textContent='Identifiant fournisseur à transmettre aux acheteurs : '+o.id;item.append(small);const copy=document.createElement('button');copy.className='secondary';copy.type='button';copy.textContent='Copier mon identifiant fournisseur';copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(o.id);message('Identifiant copié. Vous pouvez le communiquer à un acheteur.')}catch(_){window.prompt('Copiez cet identifiant fournisseur :',o.id)}});item.append(copy)}orgBox.append(item)}if(!orgs.length)orgBox.textContent='Aucune entreprise enregistrée.';const directoryOrg=$('directoryOrg');directoryOrg.replaceChildren();for(const o of orgs.filter(x=>x.kind!=='buyer'))directoryOrg.add(new Option(o.name,o.id));directory=check(await db.from('supplier_directory').select('organization_id,display_name,specialization,province,published_at').order('published_at',{ascending:false}).limit(100));renderDirectory();const buyer=$('buyerOrg');buyer.replaceChildren();for(const o of orgs.filter(x=>x.kind!=='supplier')){const op=new Option(o.name,o.id);buyer.add(op)}
-const requests=check(await db.from('rfqs').select('id,title,description,delivery_location,currency,status,created_at,buyer_org_id').order('created_at',{ascending:false}).limit(100));const quotes=check(await db.from('quotes').select('id,rfq_id,supplier_org_id,amount,currency,lead_days,notes,status,created_at').order('created_at',{ascending:false}).limit(200));const box=$('rfqList');box.replaceChildren();const mineBuyer=new Set(orgs.filter(o=>o.kind!=='supplier').map(o=>o.id));const ownRfq=$('inviteRfq');ownRfq.replaceChildren();for(const r of requests.filter(r=>mineBuyer.has(r.buyer_org_id)&&['submitted','in_review','quoted'].includes(r.status))){ownRfq.add(new Option(r.title+' · '+r.id,r.id))}if(!requests.length)box.textContent='Aucune demande accessible pour le moment.';for(const r of requests){const item=document.createElement('div');item.className='item';const p=document.createElement('p');p.textContent=r.title+' · '+r.status+' · Référence : '+r.id;item.append(p);
+const requests=check(await db.from('rfqs').select('id,title,description,delivery_location,currency,status,created_at,buyer_org_id').order('created_at',{ascending:false}).limit(100));const quotes=check(await db.from('quotes').select('id,rfq_id,supplier_org_id,amount,currency,lead_days,notes,status,created_at').order('created_at',{ascending:false}).limit(200));const box=$('rfqList');box.replaceChildren();const mineBuyer=new Set(orgs.filter(o=>o.kind!=='supplier').map(o=>o.id));const ownRfq=$('inviteRfq');ownRfq.replaceChildren();const matchSelect=$('matchRfq');const previouslySelected=matchSelect.value;matchSelect.replaceChildren();buyerRequests=requests.filter(r=>mineBuyer.has(r.buyer_org_id)&&['submitted','in_review','quoted'].includes(r.status));for(const r of buyerRequests){ownRfq.add(new Option(r.title+' · '+r.id,r.id));matchSelect.add(new Option(r.title+' · '+r.id,r.id));}if(buyerRequests.some(r=>r.id===previouslySelected))matchSelect.value=previouslySelected;if(!requests.length)box.textContent='Aucune demande accessible pour le moment.';for(const r of requests){const item=document.createElement('div');item.className='item';const p=document.createElement('p');p.textContent=r.title+' · '+r.status+' · Référence : '+r.id;item.append(p);
 const description=document.createElement('p');
 description.style.whiteSpace='pre-wrap';
 description.textContent=r.description;
@@ -50,6 +94,8 @@ $('logout').addEventListener('click',async()=>{await db.auth.signOut();orgs=[];i
 $('orgForm').addEventListener('submit',async e=>{e.preventDefault();try{check(await db.rpc('register_organization',{p_name:$('orgName').value,p_kind:$('orgKind').value,p_province:$('province').value}));e.target.reset();await refresh()}catch(e){message('Entreprise non enregistrée : '+e.message,true)}});
 $('rfqForm').addEventListener('submit',async e=>{e.preventDefault();try{const buyer_org_id=$('buyerOrg').value;if(!buyer_org_id)throw Error('Enregistrez une entreprise acheteuse.');const row=check(await db.from('rfqs').insert({buyer_org_id,title:$('title').value,description:$('description').value,delivery_location:$('delivery').value,currency:$('currency').value}).select('id').single());check(await db.rpc('submit_rfq',{p_id:row.id}));e.target.reset();await refresh();message('Demande enregistrée et soumise. Référence : '+row.id)}catch(e){message('Demande non soumise : '+e.message,true)}});
 $('directorySearch').addEventListener('input',renderDirectory);
+$('showMatches').addEventListener('click',renderMatches);
+$('matchRfq').addEventListener('change',renderMatches);
 $('directoryOrg').addEventListener('change',()=>{const d=directory.find(x=>x.organization_id===$('directoryOrg').value);const o=orgs.find(x=>x.id===$('directoryOrg').value);$('directoryName').value=d?.display_name||o?.name||'';$('directorySpecialization').value=d?.specialization||'';$('directoryProvince').value=d?.province||o?.province||'';$('directoryConsent').checked=false});
 $('directoryForm').addEventListener('submit',async e=>{e.preventDefault();try{const organization_id=$('directoryOrg').value;if(!organization_id)throw Error('Enregistrez une entreprise fournisseur d’abord.');if(!e.target.reportValidity())return;const profile={display_name:$('directoryName').value.trim(),specialization:$('directorySpecialization').value.trim(),province:$('directoryProvince').value.trim()};const existing=check(await db.from('supplier_directory').select('organization_id').eq('organization_id',organization_id).maybeSingle());if(existing){check(await db.from('supplier_directory').update(profile).eq('organization_id',organization_id))}else{check(await db.from('supplier_directory').insert({organization_id,...profile}))}await refresh();message('Votre fiche fournisseur est publiée pour les membres connectés. Elle reste non vérifiée et vous pouvez la retirer.')}catch(e){message('Publication impossible : '+e.message,true)}});
 $('removeDirectory').addEventListener('click',async()=>{try{const organization_id=$('directoryOrg').value;if(!organization_id)throw Error('Choisissez une entreprise fournisseur.');check(await db.from('supplier_directory').delete().eq('organization_id',organization_id));await refresh();message('Fiche retirée du répertoire.')}catch(e){message('Retrait impossible : '+e.message,true)}});
