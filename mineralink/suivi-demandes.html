@@ -127,7 +127,10 @@ function render(){
    const body=[w[0]+' '+x.contact_name+',','',w[1]+' '+ref,w[2]+': '+(serviceNames[lang][codes.indexOf(x.service)]||x.service),w[3]+': '+x.requirements,w[4]+': '+amount.toFixed(2)+' USD',w[5],w[6],'',w[7],'Godefroy MAKI Nyavi','MineraLink RDC','https://makigodef-lgtm.github.io/maki-digital-services/mineralink/'].join('\n');
    location.href='mailto:'+encodeURIComponent(x.email)+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
   });
-  box.append(save,proposal);target.append(box);
+  const draftButton=node('button','Générer un projet de contrat bilingue','ghost');draftButton.type='button';
+  const draftLang=document.createElement('select');for(const [l,n] of Object.entries({'fr':'Français','en':'English','zh-CN':'简体中文','es':'Español','pt':'Português','ar':'العربية','de':'Deutsch','sw':'Kiswahili'}))draftLang.add(new Option(n,l));draftLang.value=leadLanguage(x);
+  draftButton.addEventListener('click',()=>{if(!loggedIn)return;try{const lang=draftLang.value,ref='ML-'+x.id.slice(0,8).toUpperCase();const original=String(x.requirements||'').replace(/^\[Global sourcing; language: [\w-]+\]\s*/,'').replace(/^\[Source: [\w-]+\]\s*/,'');const d={reference:ref,company:x.company,contact:x.contact_name,amount:sum.value,original,service:serviceNames.fr[codes.indexOf(x.service)]||x.service};const fr=window.MLContracts.draft(d,'fr');d.service=serviceNames[lang][codes.indexOf(x.service)]||x.service;const documentText=lang==='fr'?fr:fr+'\n\n====================\n\n'+window.MLContracts.draft(d,lang);const url=URL.createObjectURL(new Blob([documentText],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=ref+'-PROJET-fr-'+lang+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('Projet téléchargé : compléter et faire valider par les parties avant toute signature ou paiement. Aucun statut commercial modifié.');}catch(e){notify('Saisissez un montant positif pour générer le projet de contrat.',true);}});
+  box.append(save,proposal,field('Langue du projet de contrat',draftLang),draftButton);target.append(box);
  }
 }
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();const email=$('email').value.trim().toLowerCase();if(email!=='makigodef@gmail.com'){notify('Seul le compte administrateur autorisé peut accéder à cette page.',true);return;}
@@ -143,4 +146,4 @@ $('list').addEventListener('input',()=>{dirty=true});$('list').addEventListener(
 window.setInterval(()=>{if(loggedIn&&!dirty&&!document.hidden&&!$('list').contains(document.activeElement))reload().catch(()=>{});},60000);
 authorize().catch(e=>notify('Erreur de connexion : '+e.message,true));
 </script>
-<script src="assets/local-translation.js" defer></script><script src="assets/global-navigation.js" defer></script></body></html>
+<script src="assets/contract-drafts.js" defer></script><script src="assets/local-translation.js" defer></script><script src="assets/global-navigation.js" defer></script></body></html>
