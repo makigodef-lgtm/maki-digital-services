@@ -13,4 +13,4 @@ $('globalForm').addEventListener('submit',async e=>{e.preventDefault();if(busy||
 const v={role:$('role').value,service:$('role').value==='buyer'?'supplier_search':'supplier_profile',company:$('company').value.trim(),contact_name:$('contact').value.trim(),email:$('email').value.trim(),phone:$('phone').value.trim(),province:$('province').value.trim(),requirements:'[Global sourcing; language: '+lang+'] '+details,website:$('website').value.trim(),consent:$('consent').checked};
 try{const r=await fetch('https://wzxollkidilsomrjqjja.supabase.co/functions/v1/mineralink-request',{method:'POST',mode:'cors',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(v)});const d=await r.json();if(!r.ok||!d.ok||typeof d.reference!=='string')throw Error('save failed');receipt='ML-'+d.reference.slice(0,8).toUpperCase();e.target.reset();$('status').className='status';}catch(_){failed=true;$('status').className='status error';}finally{busy=false;$('submit').disabled=false;$('status').hidden=false;apply();}});
 apply();
-</script></body></html>
+</script><script src="assets/global-navigation.js" defer></script></body></html>

@@ -119,3 +119,12 @@ for(const m of globalPage.matchAll(/<script>([\s\S]*?)<\/script>/g))new Script(m
 assert.ok(globalPage.includes("lang==='ar'?'rtl':'ltr'"),'Arabic direction missing');
 assert.ok(globalPage.includes('mineralink-request')&&globalPage.includes("consent:$('consent').checked")&&globalPage.includes('d.reference.slice'),'Global intake, consent or server reference missing');
 console.log('Global sourcing: eight language dictionaries, Arabic RTL, homepage links, JavaScript syntax and intake checks passed.');
+
+const navigation=read('assets/global-navigation.js');
+new Script(navigation,{filename:'global-navigation.js'});
+const navigationDictionary=JSON.parse(navigation.match(/const words=(.*?);\nconst names=/s)[1]);
+assert.deepEqual(Object.keys(navigationDictionary).sort(),['ar','de','en','es','fr','pt','sw','zh-CN']);
+for(const labels of Object.values(navigationDictionary)){assert.equal(labels.length,15);assert.ok(labels.every(x=>typeof x==='string'&&x.trim()));}
+for(const page of ["activation","campagne","commencer","commissions","comparateur","conditions-utilisation","confidentialite","demande-rfq","demande-service","devis-demo","espace-client","fournisseurs","global","index","installer","offres-en","offres","opportunites","prequalification","suivi-commercial","suivi-demandes"])assert.ok(read(page+'.html').includes('src="assets/global-navigation.js"'),page+' missing shared navigation');
+assert.ok(worker.includes('./assets/global-navigation.js')&&worker.includes('./global.html'));
+console.log('Shared multilingual navigation: 21 pages, eight languages, offline assets and syntax checks passed.');

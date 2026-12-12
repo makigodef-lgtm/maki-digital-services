@@ -18,4 +18,4 @@ if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.se
 let installPrompt;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;const b=document.getElementById('install-mineralink');if(b)b.hidden=false;});
 document.addEventListener('click',e=>{if(e.target.id==='install-mineralink'&&installPrompt){installPrompt.prompt();installPrompt.userChoice.finally(()=>{installPrompt=null;e.target.hidden=true;});}});
-</script></body></html>
+</script><script src="assets/global-navigation.js" defer></script></body></html>
