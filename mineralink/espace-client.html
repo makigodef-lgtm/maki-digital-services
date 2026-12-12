@@ -43,7 +43,7 @@ function renderDirectory(){const target=$('directoryList');target.replaceChildre
 
 // Match published, unverified supplier descriptions to the buyer's own RFQ.
 const matchingStopWords=new Set(['avec','pour','dans','chez','besoin','produit','produits','service','services','industriel','industriels','industrielle','industrielles','fourniture','fournitures','demande','livraison','quantite','quantites','echeance','entreprise','entreprises','achat','achats','urgent','urgente','devis','compris','recherche','materiel','materiels','the','and','for','with','industrial','supply','supplier','suppliers','request','quote','equipment','company','delivery','project','projet','travaux','work']);
-function normalizeMatch(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
+function normalizeMatch(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()}
 const technicalFamilies=[
  ['pompage',/\b(pompes?|pumps?|pompage|pumping)\b/],
  ['roulements',/\b(roulements?|bearings?)\b/],
@@ -62,7 +62,8 @@ const technicalFamilies=[
  ['carburants',/\b(carburants?|fuel|diesel|petrole|oil|gas|gaz)\b/]
 ];
 function termsMatch(s){const normalized=normalizeMatch(s);return [...new Set(normalized.split(/\s+/).filter(w=>w.length>=3&&!matchingStopWords.has(w)).map(w=>w.length>=5&&w.endsWith('s')?w.slice(0,-1):w))]}
-function familiesMatch(s){const normalized=normalizeMatch(s);return technicalFamilies.filter(([,pattern])=>pattern.test(normalized)).map(([name])=>name)}
+const internationalFamilies=[["pompage","泵|水泵|مضخ|bomba|pumpen|pampu"],["roulements","轴承|محامل|محمل|rolamiento|rodamiento|rolamento|lager|fani"],["convoyeurs","输送带|输送机|ناقل|transportador|forderband|forderer|mkanda wa kusafirisha"],["protection individuelle","防护用品|安全帽|手套|معدات الوقاية|خوذة|قفازات|casco|guantes|capacete|luvas|schutzhelm|handschuhe|kofia ya usalama|glavu"],["incendie","消防|灭火|حريق|اطفاء|incendio|feuer|brandschutz|moto"],["tuyauterie","管道|管材|انابيب|انبوب|tuberia|tubulacao|tubagem|rohrleitung|mabomba"],["vannes","阀门|صمام|صمامات|valvula|ventil|vali"],["maintenance","维修|维护|صيانة|اصلاح|mantenimiento|reparacion|manutencao|reparacao|wartung|reparatur|matengenezo|ukarabati"],["telecommunications","通信|光纤|铁塔|اتصالات|الياف|telecomunicaciones|telecomunicacoes|glasfaser|funkturm|mawasiliano"],["logistique","物流|货运|خدمات لوجستية|شحن|logistica|fracht|usafirishaji"],["cathodes","阴极|كاثود|catodo|kathode|kathoden|katodi"],["soudage","焊接|لحام|soldadura|soldagem|schweissen|kulehemu"],["electricite","电气|变压器|كهرباء|محول|electricidad|eletricidade|elektrik|transformator|umeme"],["inspection","检验|质量控制|تفتيش|فحص|inspeccion|inspecao|qualitatskontrolle|prufung|ukaguzi"],["carburants","燃料|柴油|石油|وقود|ديزل|نفط|combustible|combustivel|petroleo|kraftstoff|mafuta"]];
+function familiesMatch(s){const normalized=normalizeMatch(s);const found=new Set(technicalFamilies.filter(([,pattern])=>pattern.test(normalized)).map(([name])=>name));for(const [name,aliases] of internationalFamilies){for(const alias of aliases.split('|')){const token=normalizeMatch(alias);if(/[\p{Script=Han}\p{Script=Arabic}]/u.test(token)?normalized.includes(token):new RegExp('(?:^| )'+token+'[a-z]*(?: |$)').test(normalized)){found.add(name);break}}}return [...found]}
 function rankSupplierMatches(request,entries){
  const needText=request.title+' '+request.description;
  const need=new Set(termsMatch(needText));

@@ -134,3 +134,13 @@ assert.ok(uiLexicon.length>=50,'Core UI lexicon incomplete');
 assert.equal(new Set(uiLexicon.map(x=>x[0])).size,uiLexicon.length,'Duplicate French source label');
 for(const labels of uiLexicon)assert.ok(labels.length===8&&labels.every(x=>typeof x==='string'&&x.trim()));
 console.log('Core static UI lexicon: '+uiLexicon.length+' labels × eight locales.');
+
+const serviceDictionary=JSON.parse(globalPage.match(/const serviceWords=(.*?);\nconst serviceCodes=/s)[1]);
+assert.deepEqual(Object.keys(serviceDictionary).sort(),Object.keys(locales).sort());
+for(const labels of Object.values(serviceDictionary))assert.ok(labels.length===7&&labels.every(x=>typeof x==='string'&&x.trim()));
+assert.ok(globalPage.includes("service:$('service').value")&&globalPage.includes("id=\"service\" required"));
+for(const [need,desc] of [["泵维修","水泵和备件"],["مضخات","مضخات صناعية"],["Bombas industriales","Bombas para minería"],["Bombas industriais","Bombas de água"],["Pumpen","Pumpen für Industrie"],["Pampu","Pampu za viwandani"]]){
+ const result=new Script(pureMatch[0]+'\nrankSupplierMatches('+JSON.stringify({title:need,description:desc,delivery_location:'Kolwezi'})+','+JSON.stringify([{organization_id:'a',display_name:'Pump specialist',specialization:'Pompes centrifuges',province:'Lualaba'},{organization_id:'b',display_name:'Unrelated',specialization:'Casques et chaussures EPI',province:'Kinshasa'}])+').map(x=>x.organization_id)').runInNewContext();
+ assert.equal(result[0],'a','Cross-language supplier matching failed: '+need);assert.equal(result.includes('b'),false,'Unrelated supplier matched: '+need);
+}
+console.log('International service options and cross-language matching passed.');
