@@ -45,7 +45,14 @@ assert.ok(installer.includes('Windows, macOS ou Linux') && installer.includes('i
 assert.ok(worker.includes("url.pathname.endsWith('/espace-client.html')") && worker.includes("url.pathname.endsWith('/suivi-demandes.html')") && worker.includes("url.pathname.endsWith('/commissions.html')") && worker.includes("url.pathname.endsWith('/activation.html')"), 'Private and activation pages must not be cached by service worker');
 assert.ok(worker.includes('./campagne.html'), 'Offline campaign landing must be listed');
 assert.ok(campaign.includes('id="whatsapp"') && campaign.includes('id="linkedin"') && campaign.includes('id="buyer"') && campaign.includes('id="supplier"'), 'Campaign social shares and funnels missing');
-assert.ok(buyerForm.includes('Origine de la prise de contact') && supplierForm.includes('Origine de la prise de contact'), 'Voluntary email campaign attribution missing');
+for (const [name, html] of [['demande-rfq',buyerForm],['fournisseurs',supplierForm]]) {
+  assert.ok(html.includes('mineralink-request') && html.includes('consent') && html.includes('data.reference'), name + ': secure intake, consent or server reference missing');
+  assert.ok(html.includes('Origine :') && html.includes('origine'), name + ': campaign attribution missing');
+  assert.ok(html.includes('mailto:'), name + ': optional fallback missing');
+  assert.ok(html.includes('espace-client.html'), name + ': client portal continuation missing');
+  for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Script(m[1], {filename:name+'.inline.js'});
+}
+assert.ok(buyerForm.includes("id=\"saveOnline\"") && supplierForm.includes("id=\"submitSupplier\""), 'Direct submit controls missing');
 assert.ok(campaign.includes('Aucune transaction') && campaign.includes('Aucune') && campaign.includes('commissions'), 'Pilot legal status missing from campaign');
 
 const requiredIds = [
