@@ -23,7 +23,7 @@ button{background:#0b695a;color:white;border:0;border-radius:7px;font:700 14px s
 <div class="row"><div><strong id="who"></strong><div class="sub">Accès protégé par les règles de la base de données.</div></div><div><button type="button" id="reload">Actualiser les demandes</button><button type="button" class="ghost" id="logout">Me déconnecter</button></div></div>
 </div>
 <div class="stat"><div><strong id="all">0</strong><span>Demandes reçues</span></div><div><strong id="new">0</strong><span>À traiter</span></div><div><strong id="quotes">0</strong><span>Devis proposés</span></div><div><strong id="paid">0</strong><span>Paiements déclarés vérifiés</span></div></div>
-<div class="note"><strong>Règle de paiement.</strong> Ne sélectionnez « Crédit bancaire vérifié » qu'après consultation d'une preuve bancaire authentique, et jamais sur une capture envoyée par un prospect. Aucun prélèvement ni remboursement n'est déclenché ici. Le statut « Devis accepté » doit reposer sur une réponse écrite du client.</div>
+<div class="card"><h2>Conversion commerciale et recettes</h2><div class="stat"><div><strong id="acceptedCount">0</strong><span>Accords déclarés</span></div><div><strong id="acceptedValue">0 USD</strong><span>Valeur proposée des accords (USD)</span></div><div><strong id="pendingCount">0</strong><span>Crédits à vérifier</span></div><div><strong id="conversionRate">0 %</strong><span>Demandes avec accord déclaré</span></div></div><p class="sub">Sur les 250 dernières demandes chargées, hors tests. Les montants proposés ne sont ni des factures ni des sommes encaissées. Un paiement vérifié exige une preuve bancaire distincte.</p></div><div class="note"><strong>Règle de paiement.</strong> Ne sélectionnez « Crédit bancaire vérifié » qu'après consultation d'une preuve bancaire authentique, et jamais sur une capture envoyée par un prospect. Aucun prélèvement ni remboursement n'est déclenché ici. Le statut « Devis accepté » doit reposer sur une réponse écrite du client.</div>
 <div class="card"><label for="search">Filtrer par entreprise, contact ou référence</label><input id="search" placeholder="Recherche dans les demandes reçues"><div id="list"></div></div></section>
 </main>
 <script type="module">
@@ -69,7 +69,7 @@ async function reload(){
  $('new').textContent=String(leads.filter(x=>x.status==='new').length);
  $('quotes').textContent=String(leads.filter(x=>x.status==='quote_sent').length);
  $('paid').textContent=String(leads.filter(x=>x.payment_status==='verified_by_bank').length);
- dirty=false;render();
+ const accepted=leads.filter(x=>['accepted','service_in_progress','completed'].includes(x.status));$('acceptedCount').textContent=String(accepted.length);$('acceptedValue').textContent=accepted.filter(x=>x.proposal_currency==='USD').reduce((v,x)=>v+(Number(x.proposal_amount)||0),0).toLocaleString('fr-FR',{maximumFractionDigits:2})+' USD';$('pendingCount').textContent=String(leads.filter(x=>x.payment_status==='awaiting_bank_verification').length);$('conversionRate').textContent=(leads.length?100*accepted.length/leads.length:0).toFixed(1)+' %';dirty=false;render();
  }finally{refreshing=false;}
 }
 const localTranslations=new Map();let translationQueue=Promise.resolve();
@@ -89,19 +89,22 @@ function render(){
   if(priority(x)<=2)box.append(node('p',priority(x)===0?'Priorité : vérifier le crédit bancaire':priority(x)===1?'Priorité : accord écrit à traiter':'Priorité : demande de service payant','sub'));
   const s=dropdown(stage,x.status);
   const p=dropdown(payments,x.payment_status);
-  const sum=document.createElement('input');sum.type='number';sum.min='0';sum.step='0.01';sum.placeholder='Montant du devis (facultatif)';sum.value=x.proposal_amount??'';
+  const sum=document.createElement('input');sum.type='number';sum.min='0';sum.step='0.01';sum.placeholder='Montant du devis (facultatif)';sum.value=x.proposal_currency==='USD'?(x.proposal_amount??''):'';
+  const payRef=document.createElement('input');payRef.maxLength=180;payRef.value=x.payment_reference||'';payRef.placeholder='Référence du crédit bancaire vérifiée en privé';
   const note=document.createElement('textarea');note.maxLength=4000;note.value=x.internal_notes||'';note.placeholder='Suivi, lien vers accord client, date, retour…';
   const one=node('div','','row');one.append(field('Étape commerciale',s),field('Paiement',p));
   const two=node('div','','row');two.append(field('Prix du devis en USD (facultatif)',sum),field('Notes internes',note));
-  box.append(one,two);
+  box.append(one,two,field('Référence bancaire (privée)',payRef));
+  const suggested=x.service==='supplier_month'?50:x.service==='buyer_month'?100:null;
+  if(suggested!==null){const price=node('button','Insérer le tarif public : '+suggested+' USD','ghost');price.type='button';price.addEventListener('click',()=>{sum.value=String(suggested);dirty=true;});box.append(price);}
   const verified=document.createElement('input');verified.type='checkbox';verified.id='bank-'+x.id;
   const check=node('label','Je confirme avoir vérifié le crédit directement dans la banque (obligatoire pour le statut payé).');
   check.prepend(verified);
   box.append(check);
   const save=node('button','Enregistrer les modifications');
   save.type='button';save.addEventListener('click',async()=>{
-   if(p.value==='verified_by_bank' && x.payment_status!=='verified_by_bank' && !verified.checked){
-    notify('Vérification bancaire obligatoire avant de marquer ce dossier comme payé.',true);return;
+   if(p.value==='verified_by_bank' && x.payment_status!=='verified_by_bank' && (!verified.checked||!payRef.value.trim())){
+    notify('Vérification et référence bancaires obligatoires avant de marquer ce dossier comme payé.',true);return;
    }
    save.disabled=true;
    let when=x.payment_verified_at;
@@ -109,9 +112,9 @@ function render(){
    if(p.value!=='verified_by_bank')when=null;
    const update={
     status:s.value,payment_status:p.value,payment_verified_at:when,
-    internal_notes:note.value.trim(),proposal_amount:sum.value===''?null:Number(sum.value)
+    internal_notes:note.value.trim(),proposal_amount:sum.value===''?null:Number(sum.value),proposal_currency:'USD',payment_reference:p.value==='verified_by_bank'?payRef.value.trim()||x.payment_reference:null
    };
-   const {error}=await db.from('commercial_requests').update(update).eq('id',x.id);
+   const {error}=await db.from('commercial_requests').update(update).eq('id',x.id).select('id').single();
    save.disabled=false;
    if(error){notify('Enregistrement refusé : '+error.message,true);return;}
    notify('Modification enregistrée pour la demande ML-'+x.id.slice(0,8).toUpperCase());
