@@ -83,6 +83,7 @@ function render(){
   box.append(node('div','Réf. ML-'+x.id.slice(0,8).toUpperCase()+' | '+new Date(x.created_at).toLocaleString('fr-CD',{timeZone:'Africa/Kinshasa'}),'sub'));
   box.append(node('p',x.contact_name+' · '+x.email+(x.phone?' · '+x.phone:'')+(x.province?' · '+x.province:'')));
   box.append(node('p',x.requirements));
+  const source=leadLanguage(x);if(source!=='fr'){const translation=node('button','Traduire le besoin en français (sur cet appareil)','ghost'),result=node('p','','sub');translation.type='button';result.setAttribute('role','status');translation.addEventListener('click',async()=>{translation.disabled=true;result.textContent='Traduction locale en cours…';try{const original=String(x.requirements).replace(/^\[Global sourcing; language: [\w-]+\]\s*/,'').replace(/^\[Source: [\w-]+\]\s*/,'');result.textContent='Traduction indicative : '+await window.MLTranslate.translate(original,source,'fr',p=>result.textContent='Téléchargement du modèle : '+p+' %');}catch{result.textContent='Traduction locale indisponible. Le texte original reste accessible.';}finally{translation.disabled=false;}});box.append(translation,result);}
   if(priority(x)<=2)box.append(node('p',priority(x)===0?'Priorité : vérifier le crédit bancaire':priority(x)===1?'Priorité : accord écrit à traiter':'Priorité : demande de service payant','sub'));
   const s=dropdown(stage,x.status);
   const p=dropdown(payments,x.payment_status);
@@ -140,4 +141,4 @@ $('list').addEventListener('input',()=>{dirty=true});$('list').addEventListener(
 window.setInterval(()=>{if(loggedIn&&!dirty&&!document.hidden&&!$('list').contains(document.activeElement))reload().catch(()=>{});},60000);
 authorize().catch(e=>notify('Erreur de connexion : '+e.message,true));
 </script>
-<script src="assets/global-navigation.js" defer></script></body></html>
+<script src="assets/local-translation.js" defer></script><script src="assets/global-navigation.js" defer></script></body></html>
