@@ -1,0 +1,84 @@
+name: MineraLink live browser audit
+on:
+  push:
+    paths:
+      - '.github/workflows/mineralink-browser-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser test tooling
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Test public buyer and supplier in independent browser contexts
+        shell: bash
+        run: |
+          cat > audit.cjs <<'JS'
+          const {chromium} = require('playwright');
+          const assert = require('node:assert/strict');
+          const base = 'https://makigodef-lgtm.github.io/maki-digital-services/mineralink/';
+          const api = 'https://wzxollkidilsomrjqjja.supabase.co/functions/v1/mineralink-request';
+          const run = process.env.GITHUB_RUN_ID;
+          (async()=>{
+            const browser=await chromium.launch({headless:true});
+            try {
+              const buyer=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+              const supplier=await browser.newContext({viewport:{width:1280,height:800}});
+              for(const ctx of [buyer,supplier]) {
+                const home=await ctx.newPage();
+                const r=await home.goto(base,{waitUntil:'domcontentloaded'});
+                assert.equal(r.status(),200);
+                await home.close();
+              }
+              const p=await buyer.newPage(),q=await supplier.newPage();
+              await p.goto(base+'demande-rfq.html?origine=browser_audit');
+              await q.goto(base+'fournisseurs.html?origine=browser_audit');
+              await p.fill('#title','TEST QA - roulements');
+              await p.fill('#details','Demande fictive de contrôle technique automatisé, ne pas traiter commercialement.');
+              await p.click('#next1');
+              await p.fill('#company','TEST QA - acheteur '+run);
+              await p.fill('#person','Test automatisé');
+              await p.fill('#email','mineralink-qa-buyer-'+run+'@example.invalid');
+              await p.click('#next2');
+              assert.equal(await p.locator('#p3').isVisible(),false,'Consent must be required');
+              await p.check('#consent');
+              await p.click('#next2');
+              await p.locator('#saveOnline').waitFor({state:'visible'});
+              await q.fill('#firm','TEST QA - fournisseur '+run);
+              await q.fill('#contact','Test automatisé');
+              await q.fill('#email','mineralink-qa-supplier-'+run+'@example.invalid');
+              await q.fill('#details','Candidature fictive de contrôle technique, aucune publication ni prospection.');
+              await q.click('#submitSupplier');
+              assert.equal(await q.locator('#supplierStatus').isVisible(),false,'Consent must be required');
+              await q.check('#consent');
+              const [a,b]=await Promise.all([
+                Promise.all([p.waitForResponse(x=>x.url()===api&&x.request().method()==='POST'),p.click('#saveOnline')]).then(x=>x[0]),
+                Promise.all([q.waitForResponse(x=>x.url()===api&&x.request().method()==='POST'),q.click('#submitSupplier')]).then(x=>x[0])
+              ]);
+              for(const [role,response,page,status] of [['buyer',a,p,'#saveStatus'],['supplier',b,q,'#supplierStatus']]){
+                const data=await response.json();
+                console.log(role+' HTTP '+response.status());
+                assert.equal(response.status(),201,role+' backend returned '+response.status()+' '+(data.error||''));
+                assert.ok(data.ok&&data.reference,role+' no persisted reference');
+                await page.locator(status).getByText(/Référence/).waitFor({timeout:10000}).catch(async()=>{await page.locator(status).waitFor({state:'visible'});assert.match(await page.locator(status).textContent(),/Référence/)});
+                console.log(role+' persisted test reference: '+data.reference);
+              }
+              assert.equal(await p.locator('#saveOnline').isDisabled(),true);
+              assert.equal(await q.locator('#submitSupplier').isDisabled(),true);
+              await p.goto(base+'espace-client.html');
+              await q.goto(base+'espace-client.html');
+              await p.locator('#authForm').waitFor({state:'visible'});
+              await q.locator('#authForm').waitFor({state:'visible'});
+              console.log('PASS: independent mobile/desktop browser contexts; live buyer and supplier consent, direct HTTP registration, reference, duplicate click protection, portal entry.');
+            } finally{await browser.close()}
+          })().catch(e=>{console.error(e.message);process.exitCode=1});
+          JS
+          node audit.cjs
