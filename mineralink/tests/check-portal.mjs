@@ -103,3 +103,19 @@ assert.ok(home.includes('href="espace-client.html"'), 'Homepage must link to por
 assert.ok(home.includes('href="campagne.html"'), 'Homepage campaign navigation missing');
 assert.ok(gettingStarted.includes('href="espace-client.html"'), 'Getting-started page must link to portal');
 console.log('MineraLink smoke checks passed: PWA, client JS, workflow, privacy, terms, installability, internal links.');
+
+
+const globalPage=read('global.html');
+const dictionary=globalPage.match(/const translations=(.*?);\nconst \$/s);
+assert.ok(dictionary,'Missing multilingual dictionary');
+const locales=JSON.parse(dictionary[1]);
+assert.deepEqual(Object.keys(locales).sort(),['ar','de','en','es','fr','pt','sw','zh-CN']);
+for(const [lang,words] of Object.entries(locales)){
+ assert.equal(words.length,24,'Incomplete translation: '+lang);
+ assert.ok(words.every(x=>typeof x==='string'&&x.trim()),'Empty translation: '+lang);
+ assert.ok(home.includes('global.html?lang='+lang),'Missing homepage language link: '+lang);
+}
+for(const m of globalPage.matchAll(/<script>([\s\S]*?)<\/script>/g))new Script(m[1],{filename:'global.inline.js'});
+assert.ok(globalPage.includes("lang==='ar'?'rtl':'ltr'"),'Arabic direction missing');
+assert.ok(globalPage.includes('mineralink-request')&&globalPage.includes("consent:$('consent').checked")&&globalPage.includes('d.reference.slice'),'Global intake, consent or server reference missing');
+console.log('Global sourcing: eight language dictionaries, Arabic RTL, homepage links, JavaScript syntax and intake checks passed.');
