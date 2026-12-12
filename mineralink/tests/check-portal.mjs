@@ -144,3 +144,7 @@ for(const [need,desc] of [["泵维修","水泵和备件"],["مضخات","مضخ�
  assert.equal(result[0],'a','Cross-language supplier matching failed: '+need);assert.equal(result.includes('b'),false,'Unrelated supplier matched: '+need);
 }
 console.log('International service options and cross-language matching passed.');
+
+for(const lang of ["fr","en","zh-CN","es","pt","ar","de","sw"]){const p=read('international-'+lang+'.html');assert.ok(p.includes('lang="'+lang+'"'));assert.ok(p.includes('service=supplier_month')&&p.includes('service=buyer_month'));assert.ok(p.includes('hreflang="x-default"')&&p.includes('og:title'));assert.ok(read('sitemap.xml').includes('international-'+lang+'.html'));}
+assert.ok(globalPage.includes('[Source: '));
+console.log('International campaign pages and attribution: eight languages passed.');
