@@ -128,3 +128,9 @@ for(const labels of Object.values(navigationDictionary)){assert.equal(labels.len
 for(const page of ["activation","campagne","commencer","commissions","comparateur","conditions-utilisation","confidentialite","demande-rfq","demande-service","devis-demo","espace-client","fournisseurs","global","index","installer","offres-en","offres","opportunites","prequalification","suivi-commercial","suivi-demandes"])assert.ok(read(page+'.html').includes('src="assets/global-navigation.js"'),page+' missing shared navigation');
 assert.ok(worker.includes('./assets/global-navigation.js')&&worker.includes('./global.html'));
 console.log('Shared multilingual navigation: 21 pages, eight languages, offline assets and syntax checks passed.');
+
+const uiLexicon=JSON.parse(navigation.match(/const uiLexicon=(.*?);\nconst staticNodes=/s)[1]);
+assert.ok(uiLexicon.length>=50,'Core UI lexicon incomplete');
+assert.equal(new Set(uiLexicon.map(x=>x[0])).size,uiLexicon.length,'Duplicate French source label');
+for(const labels of uiLexicon)assert.ok(labels.length===8&&labels.every(x=>typeof x==='string'&&x.trim()));
+console.log('Core static UI lexicon: '+uiLexicon.length+' labels × eight locales.');
