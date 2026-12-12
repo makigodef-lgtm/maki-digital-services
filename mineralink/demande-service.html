@@ -43,8 +43,8 @@ footer{background:#102f36;color:#d7e5df;padding:25px 0}footer a{color:#f1d59e}
 <div><label for="contact_name" data-fr="Nom du contact *" data-en="Contact person's name *">Nom du contact *</label><input id="contact_name" autocomplete="name" maxlength="120" minlength="2" required></div></div>
 <div class="row"><div><label for="email" data-fr="Courriel professionnel *" data-en="Work email *">Courriel professionnel *</label><input id="email" type="email" autocomplete="email" maxlength="254" required></div>
 <div><label for="phone" data-fr="Téléphone / WhatsApp (facultatif)" data-en="Phone / WhatsApp (optional)">Téléphone / WhatsApp (facultatif)</label><input id="phone" type="tel" autocomplete="tel" maxlength="40"></div></div>
-<label for="province" data-fr="Province(s) ou zone(s) d'intervention" data-en="Province(s) or service area">Province(s) ou zone(s) d'intervention</label>
-<input id="province" maxlength="100" placeholder="Ex. Lualaba, Haut-Katanga">
+<label for="province" data-fr="Pays et ville/province de livraison ou d'intervention" data-en="Country and delivery city / service area">Pays et ville/province de livraison ou d'intervention</label>
+<input id="province" maxlength="100" placeholder="Ex. RDC – Kolwezi / Zambia – Kitwe">
 <label for="requirements" data-fr="Votre besoin exact (20 caractères minimum) *" data-en="Describe your exact requirement (20 characters minimum) *">Votre besoin exact (20 caractères minimum) *</label>
 <textarea id="requirements" maxlength="1800" minlength="20" required placeholder="Type de travaux ou d'équipement, quantité, zone, délai, compétences..."></textarea>
 <div class="trap" aria-hidden="true"><label for="website">Website</label><input id="website" autocomplete="off" tabindex="-1"></div>
@@ -80,6 +80,13 @@ footer{background:#102f36;color:#d7e5df;padding:25px 0}footer a{color:#f1d59e}
  const cleanParam=(key,max)=>String(params.get(key)||'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,max);
  const opportunity=cleanParam('opportunity',180),province=cleanParam('province',100),buyer=cleanParam('buyer',100);
  const reference=cleanParam('ref',100),topic=cleanParam('topic',100);
+ const globalRequest=params.get('market')==='global';
+ if(globalRequest){
+  const context=$('opportunityContext');context.hidden=false;context.textContent=en?'International industrial sourcing: tell us your origin and destination, specifications, quantity, delivery deadline and any required standards. No payment or order is created.':'Sourcing industriel international : indiquez l’origine, la destination, les spécifications, les quantités, le délai et les normes requises. Aucun paiement ni commande n’est créé.';
+  $('requirements').placeholder=en?'Country of origin / destination, product or service, technical specifications, quantity, delivery deadline, currency, Incoterm if agreed, certifications...':'Pays d’origine / destination, produit ou service, spécifications, quantité, délai de livraison, devise, Incoterm si convenu, certifications...';
+  $('province').placeholder=en?'e.g. South Africa – Johannesburg / DRC – Kolwezi':'Ex. Afrique du Sud – Johannesburg / RDC – Kolwezi';
+ }
+
  if(province)$('province').value=province;
  if(opportunity||topic){
   const bits=[opportunity, buyer?(en?'Buyer: ':'Donneur d’ordre : ')+buyer:'',reference?(en?'Reference: ':'Référence : ')+reference:'',topic?(en?'Trade: ':'Métier : ')+topic:''].filter(Boolean);
