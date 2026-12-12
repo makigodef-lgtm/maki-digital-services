@@ -64,7 +64,7 @@ async function reload(){
  if(refreshing)return;refreshing=true;
  try{const {data,error}=await db.from('commercial_requests').select('*').order('created_at',{ascending:false}).limit(250);
  if(error){notify('Impossible de charger les demandes : '+error.message,true);return;}
- leads=data||[];
+ leads=(data||[]).filter(x=>!/@example\.invalid$/i.test(String(x.email||''))&&!/^TEST QA\b/i.test(String(x.company||'')));
  $('all').textContent=String(leads.length);
  $('new').textContent=String(leads.filter(x=>x.status==='new').length);
  $('quotes').textContent=String(leads.filter(x=>x.status==='quote_sent').length);
@@ -74,7 +74,8 @@ async function reload(){
 }
 function render(){
  const term=$('search').value.toLocaleLowerCase('fr');const target=$('list');target.replaceChildren();
- const visible=leads.filter(x=>(x.company+' '+x.contact_name+' '+x.email+' '+x.id).toLocaleLowerCase('fr').includes(term));
+ const priority=x=>x.status==='lost'||x.status==='completed'?4:x.payment_status==='awaiting_bank_verification'?0:x.status==='accepted'?1:['buyer_month','supplier_month'].includes(x.service)&&['new','contacted','quote_sent'].includes(x.status)?2:3;
+ const visible=leads.filter(x=>(x.company+' '+x.contact_name+' '+x.email+' '+x.id).toLocaleLowerCase('fr').includes(term)).sort((a,b)=>priority(a)-priority(b)||String(b.created_at).localeCompare(String(a.created_at)));
  if(!visible.length){target.append(node('p','Aucune demande ne correspond à votre recherche.'));return;}
  for(const x of visible){
   const box=node('article','','item');
@@ -82,6 +83,7 @@ function render(){
   box.append(node('div','Réf. ML-'+x.id.slice(0,8).toUpperCase()+' | '+new Date(x.created_at).toLocaleString('fr-CD',{timeZone:'Africa/Kinshasa'}),'sub'));
   box.append(node('p',x.contact_name+' · '+x.email+(x.phone?' · '+x.phone:'')+(x.province?' · '+x.province:'')));
   box.append(node('p',x.requirements));
+  if(priority(x)<=2)box.append(node('p',priority(x)===0?'Priorité : vérifier le crédit bancaire':priority(x)===1?'Priorité : accord écrit à traiter':'Priorité : demande de service payant','sub'));
   const s=dropdown(stage,x.status);
   const p=dropdown(payments,x.payment_status);
   const sum=document.createElement('input');sum.type='number';sum.min='0';sum.step='0.01';sum.placeholder='Montant du devis (facultatif)';sum.value=x.proposal_amount??'';
