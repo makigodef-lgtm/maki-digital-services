@@ -35,7 +35,7 @@ footer{background:#102f36;color:#d7e5df;padding:25px 0}footer a{color:#f1d59e}
 <p class="small" data-fr="MineraLink est en cours de formalisation. Aucun prestataire n'est déclaré certifié et aucune attribution de marché n'est garantie." data-en="MineraLink is undergoing formalization. Suppliers are not automatically certified and contract awards are never guaranteed.">MineraLink est en cours de formalisation. Aucun prestataire n'est déclaré certifié et aucune attribution de marché n'est garantie.</p>
 </aside>
 <div class="card"><h2 data-fr="Présentez votre demande" data-en="Send your enquiry">Présentez votre demande</h2>
-<form id="request" novalidate>
+<form id="request" novalidate><div id="opportunityContext" class="note" hidden role="status"></div>
 <div class="row"><div><label for="role" data-fr="Vous êtes *" data-en="I am a *">Vous êtes *</label>
 <select id="role" required><option value="supplier" data-fr="Fournisseur ou prestataire" data-en="Supplier / service provider">Fournisseur ou prestataire</option><option value="buyer" data-fr="Acheteur industriel" data-en="Industrial buyer">Acheteur industriel</option></select></div>
 <div><label for="service" data-fr="Prestation souhaitée *" data-en="Requested service *">Prestation souhaitée *</label><select id="service" required></select></div></div>
@@ -69,13 +69,25 @@ footer{background:#102f36;color:#d7e5df;padding:25px 0}footer a{color:#f1d59e}
   buyer:[['trial_buyer','Essai gratuit d’appui aux achats (14 jours)','Free 14-day buyer support trial'],['buyer_month','Appui documentaire aux achats (100 USD/mois)','Buyer documentation support (USD 100/month)'],['supplier_search','Recherche de fournisseurs (sur devis, dès 149 USD)','Supplier discovery (quotation, from USD 149)']]
  };
  const savedRole=params.get('role'),savedService=params.get('service');
- if(savedRole in services)$('role').value=savedRole;
+ if(Object.prototype.hasOwnProperty.call(services,savedRole))$('role').value=savedRole;
  function refreshOptions(requested) {
   const select=$('service');select.replaceChildren();
   for(const item of services[$('role').value])select.add(new Option(item[en?2:1],item[0]));
   if(requested && services[$('role').value].some(s=>s[0]===requested))select.value=requested;
  }
  refreshOptions(savedService);
+ // Public opportunity context is a convenience only; all text remains editable and untrusted.
+ const cleanParam=(key,max)=>String(params.get(key)||'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,max);
+ const opportunity=cleanParam('opportunity',180),province=cleanParam('province',100),buyer=cleanParam('buyer',100);
+ const reference=cleanParam('ref',100),topic=cleanParam('topic',100);
+ if(province)$('province').value=province;
+ if(opportunity||topic){
+  const bits=[opportunity, buyer?(en?'Buyer: ':'Donneur d’ordre : ')+buyer:'',reference?(en?'Reference: ':'Référence : ')+reference:'',topic?(en?'Trade: ':'Métier : ')+topic:''].filter(Boolean);
+  const context=$('opportunityContext');context.hidden=false;context.textContent=(en?'Selected public opportunity: ':'Opportunité publique sélectionnée : ')+bits.join(' · ')+(en?'. Please describe your actual capabilities and needs below. This is not a bid or an award.':'. Précisez vos capacités et votre besoin réel ci-dessous. Ceci n’est ni une soumission ni une attribution de marché.');
+  $('requirements').value=(en?'I would like assistance with: ':'Je souhaite un accompagnement concernant : ')+bits.join(' ; ')+'.\n\n'+(en?'My capabilities / requirements: ':'Mes compétences / besoins : ');
+ }
+ const otherLanguage=new URL(location.href);if(en)otherLanguage.searchParams.delete('lang');else otherLanguage.searchParams.set('lang','en');$('language').href=otherLanguage.pathname+otherLanguage.search;
+
  $('role').addEventListener('change',()=>refreshOptions());
  const vals=()=>({role:$('role').value,service:$('service').value,company:$('company').value.trim(),
  contact_name:$('contact_name').value.trim(),email:$('email').value.trim(),phone:$('phone').value.trim(),
