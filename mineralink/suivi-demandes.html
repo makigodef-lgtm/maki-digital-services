@@ -30,7 +30,11 @@ button{background:#0b695a;color:white;border:0;border-radius:7px;font:700 14px s
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.10/+esm';
 const db=createClient('https://wzxollkidilsomrjqjja.supabase.co','sb_publishable_RFv75k97Plz4nQa4iFsGCg_qdt-5lYZ',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
 const $=id=>document.getElementById(id);
-let leads=[];
+let leads=[],refreshing=false,dirty=false,loggedIn=false;
+const proposalWords={"fr":["Bonjour","Proposition de prestation","Service demandé","Besoin original","Montant indicatif","Le périmètre, les livrables, les taxes et le calendrier doivent être confirmés par écrit avant engagement. Aucun paiement ni renouvellement automatique.","Merci de confirmer par écrit votre intérêt et les conditions souhaitées.","Cordialement"],"en":["Hello","Service proposal","Requested service","Original requirements","Indicative amount","Scope, deliverables, taxes and timing must be confirmed in writing before commitment. No automatic payment or renewal.","Please confirm your interest and requested terms in writing.","Kind regards"],"zh-CN":["您好","服务报价建议","所需服务","原始需求","参考金额","在承诺之前，须书面确认服务范围、交付内容、税费及时间安排。无自动付款或续订。","请书面确认您的意向及所需条件。","此致"],"es":["Hola","Propuesta de servicio","Servicio solicitado","Requisitos originales","Importe indicativo","El alcance, los entregables, los impuestos y los plazos deben confirmarse por escrito antes de cualquier compromiso. Sin pago ni renovación automática.","Confirme por escrito su interés y las condiciones deseadas.","Atentamente"],"pt":["Olá","Proposta de serviço","Serviço solicitado","Requisitos originais","Montante indicativo","O âmbito, os resultados, os impostos e os prazos devem ser confirmados por escrito antes de qualquer compromisso. Sem pagamento ou renovação automática.","Confirme por escrito o seu interesse e as condições pretendidas.","Com os melhores cumprimentos"],"ar":["مرحبًا","عرض خدمة","الخدمة المطلوبة","المتطلبات الأصلية","المبلغ التقديري","يجب تأكيد نطاق العمل والمخرجات والضرائب والجدول الزمني كتابيًا قبل الالتزام. لا دفع أو تجديد تلقائي.","يرجى تأكيد اهتمامك والشروط المطلوبة كتابيًا.","مع التحية"],"de":["Guten Tag","Dienstleistungsangebot","Gewünschte Leistung","Originalanforderungen","Richtbetrag","Leistungsumfang, Ergebnisse, Steuern und Zeitplan müssen vor einer Verpflichtung schriftlich bestätigt werden. Keine automatische Zahlung oder Verlängerung.","Bitte bestätigen Sie Ihr Interesse und die gewünschten Bedingungen schriftlich.","Mit freundlichen Grüßen"],"sw":["Habari","Pendekezo la huduma","Huduma inayoombwa","Mahitaji ya awali","Kiasi cha makadirio","Wigo, matokeo, kodi na ratiba lazima zithibitishwe kwa maandishi kabla ya makubaliano. Hakuna malipo au usasishaji wa kiotomatiki.","Tafadhali thibitisha nia yako na masharti unayotaka kwa maandishi.","Wako kwa heshima"]};
+const serviceNames={"fr":["Recherche fournisseurs","Essai acheteur","Appui achats","Profil fournisseur","Essai fournisseur","Veille ciblée"],"en":["Supplier discovery","Buyer trial","Purchasing support","Supplier profile","Supplier trial","Tender monitoring"],"zh-CN":["寻找供应商","采购商试用","采购支持","供应商简介","供应商试用","招标监测"],"es":["Búsqueda de proveedores","Prueba comprador","Apoyo a compras","Perfil proveedor","Prueba proveedor","Seguimiento de licitaciones"],"pt":["Pesquisa de fornecedores","Teste comprador","Apoio às compras","Perfil fornecedor","Teste fornecedor","Monitorização de concursos"],"ar":["البحث عن موردين","تجربة المشتري","دعم المشتريات","ملف المورد","تجربة المورد","متابعة المناقصات"],"de":["Lieferantensuche","Einkäufertest","Einkaufsunterstützung","Lieferantenprofil","Lieferantentest","Ausschreibungsbeobachtung"],"sw":["Utafutaji wa wasambazaji","Majaribio ya mnunuzi","Msaada wa ununuzi","Wasifu wa msambazaji","Majaribio ya msambazaji","Ufuatiliaji wa zabuni"]};
+const codes=['supplier_search','trial_buyer','buyer_month','supplier_profile','trial_supplier','supplier_month'];
+function leadLanguage(x){const m=String(x.requirements||'').match(/^\[Global sourcing; language: ([\w-]+)\]/);return m&&Object.hasOwn(proposalWords,m[1])?m[1]:'fr'}
 const stage={
  new:'Nouvelle demande',contacted:'Contact établi',trial_agreed:'Essai accepté',trial_delivered:'Essai réalisé',
  quote_sent:'Devis envoyé',accepted:'Devis accepté par écrit',service_in_progress:'Prestation en cours',completed:'Prestation réalisée',lost:'Sans suite'
@@ -51,20 +55,22 @@ function dropdown(map,value){const x=document.createElement('select');for(const 
 async function authorize(){
  const {data,error}=await db.auth.getUser();
  if(error||!data.user||data.user.email!=='makigodef@gmail.com'||!data.user.email_confirmed_at){
-  $('login').classList.remove('hide');$('app').classList.add('hide');return;
+  loggedIn=false;$('login').classList.remove('hide');$('app').classList.add('hide');return;
  }
- $('who').textContent=data.user.email;
+ loggedIn=true;$('who').textContent=data.user.email;
  $('login').classList.add('hide');$('app').classList.remove('hide');await reload();
 }
 async function reload(){
- const {data,error}=await db.from('commercial_requests').select('*').order('created_at',{ascending:false}).limit(250);
+ if(refreshing)return;refreshing=true;
+ try{const {data,error}=await db.from('commercial_requests').select('*').order('created_at',{ascending:false}).limit(250);
  if(error){notify('Impossible de charger les demandes : '+error.message,true);return;}
  leads=data||[];
  $('all').textContent=String(leads.length);
  $('new').textContent=String(leads.filter(x=>x.status==='new').length);
  $('quotes').textContent=String(leads.filter(x=>x.status==='quote_sent').length);
  $('paid').textContent=String(leads.filter(x=>x.payment_status==='verified_by_bank').length);
- render();
+ dirty=false;render();
+ }finally{refreshing=false;}
 }
 function render(){
  const term=$('search').value.toLocaleLowerCase('fr');const target=$('list');target.replaceChildren();
@@ -112,20 +118,8 @@ function render(){
    const amount=Number(sum.value);
    if(!Number.isFinite(amount)||amount<=0){notify('Saisissez d’abord un montant de devis positif, puis vérifiez le périmètre.',true);return;}
    const ref='ML-'+x.id.slice(0,8).toUpperCase();
-   const subject='MineraLink RDC | Proposition de prestation '+ref;
-   const body=['Bonjour '+x.contact_name+',','',
-     'À la suite de votre demande '+ref+', je vous transmets notre proposition de prestation.',
-     'Entreprise : '+x.company,
-     'Service proposé : '+(titles[x.service]||x.service),
-     'Besoin exprimé : '+x.requirements,
-     'Périmètre et livrables précis à convenir par écrit avant engagement.',
-     'Montant indicatif proposé : '+amount.toFixed(2)+' USD, à confirmer après vérification des formalités et taxes applicables.',
-     'Calendrier : à convenir selon le besoin et les ressources disponibles.',
-     'Conditions : cette proposition ne déclenche aucun paiement, abonnement ou renouvellement automatique.',
-     'Si cette prestation vous convient, merci de répondre par écrit en précisant les livrables et les conditions acceptés.',
-     'Les instructions éventuelles de paiement ne seront transmises qu’après accord écrit et validation administrative.',
-     '','Cordialement,','Godefroy MAKI Nyavi','MineraLink RDC','+243 819 828 574',
-     'https://makigodef-lgtm.github.io/maki-digital-services/mineralink/'].join('\n');
+   const lang=leadLanguage(x),w=proposalWords[lang];const subject='MineraLink RDC | '+w[1]+' '+ref;
+   const body=[w[0]+' '+x.contact_name+',','',w[1]+' '+ref,w[2]+': '+(serviceNames[lang][codes.indexOf(x.service)]||x.service),w[3]+': '+x.requirements,w[4]+': '+amount.toFixed(2)+' USD',w[5],w[6],'',w[7],'Godefroy MAKI Nyavi','MineraLink RDC','https://makigodef-lgtm.github.io/maki-digital-services/mineralink/'].join('\n');
    location.href='mailto:'+encodeURIComponent(x.email)+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
   });
   box.append(save,proposal);target.append(box);
@@ -137,9 +131,11 @@ $('loginForm').addEventListener('submit',async e=>{e.preventDefault();const emai
  if(error){notify('Connexion impossible : '+error.message,true);return;}
  await authorize();
 });
-$('logout').addEventListener('click',async()=>{await db.auth.signOut();$('login').classList.remove('hide');$('app').classList.add('hide');});
+$('logout').addEventListener('click',async()=>{loggedIn=false;dirty=false;await db.auth.signOut();$('login').classList.remove('hide');$('app').classList.add('hide');});
 $('reload').addEventListener('click',reload);
-$('search').addEventListener('input',render);
+$('search').addEventListener('input',()=>{if(!dirty)render()});
+$('list').addEventListener('input',()=>{dirty=true});$('list').addEventListener('change',()=>{dirty=true});
+window.setInterval(()=>{if(loggedIn&&!dirty&&!document.hidden&&!$('list').contains(document.activeElement))reload().catch(()=>{});},60000);
 authorize().catch(e=>notify('Erreur de connexion : '+e.message,true));
 </script>
 <script src="assets/global-navigation.js" defer></script></body></html>
