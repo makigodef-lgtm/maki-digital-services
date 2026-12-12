@@ -42,32 +42,60 @@ async function emailAction(id,fn,success){const btn=$(id);if(btn.disabled)return
 function renderDirectory(){const target=$('directoryList');target.replaceChildren();const q=$('directorySearch').value.trim().toLocaleLowerCase('fr');const found=directory.filter(d=>(d.display_name+' '+d.specialization+' '+d.province).toLocaleLowerCase('fr').includes(q)).slice(0,50);if(!found.length){target.textContent='Aucune fiche correspondant à cette recherche pour le moment.';return}for(const d of found){const item=document.createElement('div');item.className='item';const h=document.createElement('strong');h.textContent=d.display_name;const info=document.createElement('p');info.className='small';info.textContent=d.province+' · '+d.specialization+' · Déclaration non vérifiée';const btn=document.createElement('button');btn.type='button';btn.textContent='Choisir ce fournisseur pour ma demande';btn.addEventListener('click',()=>{if(!buyerRequests.length){message('Créez et soumettez d’abord une demande de devis.',true);$('rfqForm').scrollIntoView({behavior:'smooth',block:'start'});return}$('supplierId').value=d.organization_id;$('inviteForm').scrollIntoView({behavior:'smooth',block:'start'});$('inviteRfq').focus();message('Fournisseur sélectionné. Choisissez votre demande puis envoyez l’invitation.')});item.append(h,info,btn);target.append(item)}}
 
 // Match published, unverified supplier descriptions to the buyer's own RFQ.
-const matchingStopWords=new Set(['avec','pour','dans','chez','besoin','produit','produits','service','services','industriel','industriels','industrielle','industrielles','fourniture','fournitures','demande','livraison','quantite','quantites','echeance','entreprise','entreprises','achat','achats','urgent','urgente','devis','compris','recherche','materiel','materiels']);
+const matchingStopWords=new Set(['avec','pour','dans','chez','besoin','produit','produits','service','services','industriel','industriels','industrielle','industrielles','fourniture','fournitures','demande','livraison','quantite','quantites','echeance','entreprise','entreprises','achat','achats','urgent','urgente','devis','compris','recherche','materiel','materiels','the','and','for','with','industrial','supply','supplier','suppliers','request','quote','equipment','company','delivery','project','projet','travaux','work']);
 function normalizeMatch(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
-function termsMatch(s){return [...new Set(normalizeMatch(s).split(/\s+/).filter(w=>w.length>=3&&!matchingStopWords.has(w)).map(w=>w.length>=5&&w.endsWith('s')?w.slice(0,-1):w))]}
+const technicalFamilies=[
+ ['pompage',/\b(pompes?|pumps?|pompage|pumping)\b/],
+ ['roulements',/\b(roulements?|bearings?)\b/],
+ ['convoyeurs',/\b(convoyeurs?|conveyors?)\b/],
+ ['protection individuelle',/\b(epi|ppe|casques?|helmets?|gants?|gloves?|chaussures de securite|safety boots)\b/],
+ ['incendie',/\b(incendie|fire protection|fire suppression|fire safety|extincteurs?|sprinklers?)\b/],
+ ['tuyauterie',/\b(tuyauterie|piping|pipes?|hdpe|pehd|pipeline)\b/],
+ ['vannes',/\b(vannes?|valves?)\b/],
+ ['maintenance',/\b(maintenance|reparation|reparations|repair|repairs|overhaul|entretien)\b/],
+ ['telecommunications',/\b(telecommunications?|telecom|fiber|fibre|optique|optical|pylones?|towers?)\b/],
+ ['logistique',/\b(logistique|logistics|freight|transport|douane|customs|transit)\b/],
+ ['cathodes',/\b(cathodes?|cathodic)\b/],
+ ['soudage',/\b(soudage|soudure|welding|welders?)\b/],
+ ['electricite',/\b(electricite|electrique|electrical|electric|transformateurs?|transformers?)\b/],
+ ['inspection',/\b(inspection|controle qualite|quality assurance|quality control|qa|qc)\b/],
+ ['carburants',/\b(carburants?|fuel|diesel|petrole|oil|gas|gaz)\b/]
+];
+function termsMatch(s){const normalized=normalizeMatch(s);return [...new Set(normalized.split(/\s+/).filter(w=>w.length>=3&&!matchingStopWords.has(w)).map(w=>w.length>=5&&w.endsWith('s')?w.slice(0,-1):w))]}
+function familiesMatch(s){const normalized=normalizeMatch(s);return technicalFamilies.filter(([,pattern])=>pattern.test(normalized)).map(([name])=>name)}
 function rankSupplierMatches(request,entries){
- const need=new Set(termsMatch(request.title+' '+request.description));
+ const needText=request.title+' '+request.description;
+ const need=new Set(termsMatch(needText));
+ const needFamilies=new Set(familiesMatch(needText));
+ const titleTerms=new Set(termsMatch(request.title));
  const place=normalizeMatch(request.delivery_location);
+ const aliases=[['kolwezi','lualaba'],['lubumbashi','haut katanga'],['likasi','haut katanga'],['bunia','ituri'],['goma','nord kivu'],['bukavu','sud kivu'],['matadi','kongo central']];
+ function regions(s){const normalized=normalizeMatch(s);return aliases.reduce((out,[city,province])=>normalized.includes(city)?out+' '+province:out,normalized)}
+ const area=regions(place);
  return entries.map(supplier=>{
    const common=termsMatch(supplier.specialization).filter(word=>need.has(word));
-   const provinces=normalizeMatch(supplier.province).split(/\s+/).filter(w=>w.length>=4);
-   const areaMatches=provinces.some(word=>place.includes(word));
-   return {...supplier,common,areaMatches,score:common.length*5+(areaMatches?2:0)};
- }).filter(supplier=>supplier.common.length>0)
+   const concepts=familiesMatch(supplier.specialization).filter(word=>needFamilies.has(word));
+   const specific=common.filter(word=>titleTerms.has(word));
+   const supplierZone=regions(supplier.province);
+   const provinces=['lualaba','haut katanga','ituri','nord kivu','sud kivu','kinshasa','haut uele','kongo central','tanganyika','maniema','international'];
+   const areaMatches=provinces.some(word=>area.includes(word)&&supplierZone.includes(word))|| (supplierZone.length>=4&&area.includes(supplierZone));
+   const score=concepts.length*8+specific.length*4+common.length*3+(areaMatches?3:0);
+   return {...supplier,common,concepts,areaMatches,score};
+ }).filter(supplier=>supplier.common.length>0||supplier.concepts.length>0)
    .sort((a,b)=>b.score-a.score||a.display_name.localeCompare(b.display_name)).slice(0,10);
 }
 function renderMatches(){
- const target=$('matchList');target.replaceChildren();
+ const target=$('matchList');target.replaceChildren();const help=document.createElement('a');help.href='demande-service.html?role=buyer&service=supplier_search';help.textContent='Demander une recherche de fournisseurs à MineraLink';
  const request=buyerRequests.find(r=>r.id===$('matchRfq').value);
  if(!request){target.textContent='Enregistrez et soumettez d’abord une demande depuis votre entreprise acheteuse.';return;}
- if(!directory.length){target.textContent='Aucun fournisseur n’a encore volontairement publié sa fiche. Le rapprochement sera disponible dès les premières inscriptions.';return;}
+ if(!directory.length){target.textContent='Aucun fournisseur n’a encore volontairement publié sa fiche. Le rapprochement sera disponible dès les premières inscriptions. ';target.append(help);return;}
  const candidates=rankSupplierMatches(request,directory);
- if(!candidates.length){target.textContent='Aucune spécialité déclarée ne correspond actuellement aux mots clés de cette demande. Consultez le répertoire ou contactez MineraLink pour une recherche sur mesure.';return;}
- const intro=document.createElement('p');intro.className='small';intro.textContent=candidates.length+' correspondance(s) indicative(s), classée(s) selon les compétences déclarées. Invitations envoyées uniquement par vous.';target.append(intro);
+ if(!candidates.length){target.textContent='Aucune spécialité déclarée ne correspond actuellement aux mots clés de cette demande. Consultez le répertoire ou contactez MineraLink pour une recherche sur mesure. ';target.append(help);return;}
+ const intro=document.createElement('p');intro.className='small';intro.textContent=candidates.length+' correspondance(s) indicative(s), classée(s) par spécialités techniques FR/EN, intitulé du besoin et zone déclarée. Invitations envoyées uniquement par vous.';target.append(intro);
  for(const supplier of candidates){
    const item=document.createElement('div');item.className='item';
    const h=document.createElement('strong');h.textContent=supplier.display_name;item.append(h);
-   const details=document.createElement('p');details.className='small';details.textContent=supplier.specialization+' · '+supplier.province+' · Mots clés : '+supplier.common.join(', ')+(supplier.areaMatches?' · Zone compatible':'')+' · NON VÉRIFIÉ';item.append(details);
+   const details=document.createElement('p');details.className='small';details.textContent=supplier.specialization+' · '+supplier.province+' · Correspondances : '+[...new Set([...supplier.concepts,...supplier.common])].join(', ')+(supplier.areaMatches?' · Zone déclarée compatible':' · Zone à confirmer')+' · NON VÉRIFIÉ';item.append(details);
    const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='Préparer une invitation';
    button.addEventListener('click',()=>{
      $('supplierId').value=supplier.organization_id;
