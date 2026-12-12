@@ -26,7 +26,7 @@ button.secondary{background:#31565b}button:disabled{opacity:.55;cursor:wait}
 <div id="msg" role="status" aria-live="polite" class="status"></div>
 <div id="login" class="card"><h2>Connexion requise</h2><p>Utilisez votre compte confirmé dans <a href="espace-client.html">l'espace sécurisé MineraLink</a>. Un administrateur gère les propositions de commission ; chaque fournisseur peut accepter ou refuser les siennes.</p><button id="loginLink" type="button" onclick="location.href='espace-client.html'">Me connecter dans l'espace client</button></div>
 <section id="app" class="hide"><div class="card"><strong id="who"></strong><p class="small">Les commissions sont visibles seulement par l'administration MineraLink et les fournisseurs concernés, selon les droits du serveur.</p><button id="reload" type="button" class="secondary">Actualiser les dossiers</button></div>
-<div id="cases"></div></section>
+<section id="adminTools" class="card hide"><h2>Pilotage des commissions</h2><p class="small">Estimations du registre, par devise, sur les 100 dossiers les plus récents. Une estimation n’est pas une créance ni un crédit bancaire.</p><div id="commissionTotals" aria-live="polite"></div><h3>Préparer un mandat commercial distinct</h3><p>Pour une nouvelle mission de recherche ou de mise en relation, préparez une proposition à discuter avec un fournisseur habilité. Aucun accord n’est créé par ce formulaire. Ne pas appliquer une commission rétroactive à une alerte gratuite ou à un appel d’offres public déjà communiqué.</p><form id="mandateForm"><label for="mandateSupplier">Raison sociale du fournisseur</label><input id="mandateSupplier" required maxlength="160" minlength="2"><label for="mandateScope">Mission et périmètre précis</label><textarea id="mandateScope" required minlength="20" maxlength="1200" placeholder="Nouvelle recherche, introduction autorisée, livrables et période"></textarea><div class="row"><div><label for="mandateRate">Taux proposé (%)</label><input id="mandateRate" type="number" min="0.01" max="30" step="0.01" value="5" required></div><div><label for="mandateAmount">Montant effectivement réglé au fournisseur (simulation USD, facultatif)</label><input id="mandateAmount" type="number" min="0" max="1000000000" step="0.01" placeholder="10000"></div></div><p id="mandateEstimate" role="status"></p><button type="submit">Préparer le projet d’accord</button></form><div id="mandateOutput" hidden><label for="mandateText">Projet non signé à transmettre pour discussion</label><textarea id="mandateText" readonly rows="14"></textarea><button id="copyMandate" type="button" class="secondary">Copier le projet</button><button id="downloadMandate" type="button" class="secondary">Télécharger le projet texte</button></div><p class="small">Les coordonnées Rawbank ne figurent ni dans le code public ni dans le projet. Communiquer le RIB authentique uniquement au payeur autorisé après validation de la banque et du contrat.</p></section><div id="cases"></div></section>
 <p class="small">Une commission est estimée sur la valeur du devis retenu, et non sur un paiement bancaire vérifié. Le montant contractuel, les frais éventuels et la taxation doivent être confirmés séparément. Pour recevoir les coordonnées Rawbank après accord, contactez <a href="mailto:makigodef@gmail.com">makigodef@gmail.com</a>. N'envoyez aucun code de banque ni mot de passe.</p>
 </main>
 <script type="module">
@@ -117,10 +117,33 @@ function makeCard(c){
  if(c.status==='bank_verified')root.append(element('p','Vérification manuelle consignée le '+new Date(c.verified_at).toLocaleDateString('fr-CD')+'. Il ne s’agit pas d’une vérification bancaire automatique.'));
  return root;
 }
+function renderCommissionTotals(rows){
+ if(!currentAdmin)return;
+ const totals=$('commissionTotals');totals.replaceChildren();
+ if(!rows.length){totals.append(element('p','Aucun dossier réel enregistré. Montants estimés et vérifiés : aucun.'));return;}
+ const groups=new Map();
+ for(const row of rows){const d=groups.get(row.currency)||{negotiation:0,accepted:0,requested:0,reported:0,verified:0};const v=Number(row.estimated_fee)||0;
+ if(['awaiting_terms','proposed'].includes(row.status))d.negotiation+=v;
+ if(row.status==='accepted')d.accepted+=v;
+ if(row.status==='awaiting_transfer')d.requested+=v;
+ if(row.status==='reported_transfer')d.reported+=v;
+ if(row.status==='bank_verified')d.verified+=v;
+ groups.set(row.currency,d);}
+ for(const [currency,d] of groups){const p=element('div');p.className='item';p.append(element('strong',currency));for(const [label,value] of [['En négociation',d.negotiation],['Accord enregistré, opération à vérifier',d.accepted],['Virement demandé',d.requested],['Virement déclaré non vérifié',d.reported],['Estimations des dossiers marqués vérifiés (pas le solde bancaire)',d.verified]])p.append(element('p',label+' : '+value.toFixed(2)+' '+currency));totals.append(p);}
+}
+function estimateMandate(){const rate=Number($('mandateRate').value),amount=Number($('mandateAmount').value);$('mandateEstimate').textContent=$('mandateAmount').value&&Number.isFinite(amount)&&amount>=0&&rate>=0.01&&rate<=30?'Simulation uniquement : '+(amount*rate/100).toFixed(2)+' USD de commission brute.':'La simulation ne crée aucune dette ni aucun paiement.';}
+$('mandateRate').addEventListener('input',estimateMandate);$('mandateAmount').addEventListener('input',estimateMandate);
+$('mandateForm').addEventListener('submit',e=>{e.preventDefault();if(!currentAdmin||!e.target.reportValidity())return;
+ const supplier=$('mandateSupplier').value.trim(),scope=$('mandateScope').value.trim(),rate=Number($('mandateRate').value);
+ if(supplier.length<2||scope.length<20||!Number.isFinite(rate)||rate<0.01||rate>30){notify('Vérifiez les informations de la proposition.',true);return;}
+ $('mandateText').value=['PROJET NON SIGNÉ — MANDAT D’INTERMÉDIATION COMMERCIALE','MineraLink RDC / Godefroy MAKI Nyavi et '+supplier,'Mission proposée : '+scope,'Rémunération proposée : '+rate.toFixed(2)+' % du montant hors taxes effectivement encaissé par le fournisseur pour les seules opérations attribuables à la mission, sous réserve de justification et accord écrit préalable. Aucun montant n’est dû pour une simple transmission d’annonce publique ou une opération antérieure.','Les parties fixent par écrit avant le début de la mission : durée, opérations couvertes, preuves d’exécution et d’encaissement, échéance de règlement, taxes et frais, conditions de résiliation et droit applicable.','Le fournisseur et l’acheteur contractent et se paient directement. La commission distincte sera réglée en USD par virement vers le RIB Rawbank authentique du bénéficiaire, communiqué par canal privé, sous réserve de l’éligibilité bancaire et réglementaire. Aucun prélèvement automatique ni garantie d’attribution.','Les obligations de conformité, de confidentialité, d’intégrité des achats et de prévention des conflits d’intérêts doivent être respectées.','Ce projet n’est pas une facture, un ordre bancaire ni un contrat conclu. Il nécessite validation des formalités, accord écrit et signatures des représentants habilités.','Date et signatures : à compléter par les parties.'].join('\n\n');
+ $('mandateOutput').hidden=false;notify('Projet préparé localement. Aucun envoi ni engagement enregistré.');});
+$('copyMandate').addEventListener('click',async()=>{if(!currentAdmin)return;try{await navigator.clipboard.writeText($('mandateText').value);notify('Projet copié.')}catch(_){$('mandateText').select();notify('Sélectionnez puis copiez le texte manuellement.',true);}});
+$('downloadMandate').addEventListener('click',()=>{if(!currentAdmin)return;const url=URL.createObjectURL(new Blob([$('mandateText').value],{type:'text/plain;charset=utf-8'}));const a=element('a');a.href=url;a.download='projet-mandat-mineralink.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
 async function loadCases(){
  const {data,error}=await db.from('commission_cases').select('id,selection_id,rfq_id,quote_id,supplier_org_id,buyer_org_id,quote_amount,currency,rate_percent,estimated_fee,status,transfer_reference,verified_at,created_at').order('created_at',{ascending:false}).limit(100);
  if(error){notify('Lecture impossible : '+error.message,true);return}
- const holder=$('cases');holder.replaceChildren();
+ const holder=$('cases');holder.replaceChildren();renderCommissionTotals(data||[]);
  if(!(data||[]).length){holder.append(element('p','Aucun dossier de commission actuellement. Un dossier est ouvert automatiquement lorsqu’un fournisseur accuse réception d’une sélection de devis.'));return;}
  for(const row of data)holder.append(makeCard(row));
 }
@@ -128,7 +151,7 @@ async function start(){
  const {data:{user},error}=await db.auth.getUser();
  if(error||!user||!user.email_confirmed_at){$('login').classList.remove('hide');$('app').classList.add('hide');return}
  const result=await db.rpc('is_mineralink_commission_admin');
- currentAdmin=!result.error&&result.data===true;
+ currentAdmin=!result.error&&result.data===true;$('adminTools').classList.toggle('hide',!currentAdmin);estimateMandate();
  $('login').classList.add('hide');$('app').classList.remove('hide');
  $('who').textContent=user.email+(currentAdmin?' · Administration MineraLink':' · Compte fournisseur');
  await loadCases();
