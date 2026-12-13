@@ -119,6 +119,11 @@ const delivery=document.createElement('p');
 delivery.className='small';
 delivery.textContent=['Livraison : '+r.delivery_location,'Devise demandée : '+r.currency].join(' · ');
 item.append(delivery);
+if(mineBuyer.has(r.buyer_org_id)&&r.status==='draft'){
+ const resume=document.createElement('button');resume.type='button';resume.className='secondary';resume.textContent='Soumettre ce brouillon existant';
+ resume.addEventListener('click',async()=>{if(resume.disabled)return;resume.disabled=true;try{check(await db.rpc('submit_rfq',{p_id:r.id}));await refresh();message('Demande soumise. Référence : '+r.id);}catch(e){message('Soumission non confirmée. Actualisez avant de réessayer : '+e.message,true);}finally{resume.disabled=false;}});
+ item.append(resume);
+}
 const received=quotes.filter(q=>q.rfq_id===r.id);
 const activeSelection=quoteSelections.find(qs=>qs.rfq_id===r.id&&['selected','supplier_acknowledged'].includes(qs.status));
 for(const q of received){
@@ -192,16 +197,38 @@ function startRole(role){const existing=orgs.some(o=>o.kind===role||o.kind==='bo
 $('startBuyer').addEventListener('click',()=>startRole('buyer'));
 $('startSupplier').addEventListener('click',()=>startRole('supplier'));
 $('logout').addEventListener('click',async()=>{await db.auth.signOut();orgs=[];invites=[];await load()});
-$('orgForm').addEventListener('submit',async e=>{e.preventDefault();try{check(await db.rpc('register_organization',{p_name:$('orgName').value,p_kind:$('orgKind').value,p_province:$('province').value}));e.target.reset();await refresh()}catch(e){message('Entreprise non enregistrée : '+e.message,true)}});
-$('rfqForm').addEventListener('submit',async e=>{e.preventDefault();try{const buyer_org_id=$('buyerOrg').value;if(!buyer_org_id)throw Error('Enregistrez une entreprise acheteuse.');const row=check(await db.from('rfqs').insert({buyer_org_id,title:$('title').value,description:$('description').value,delivery_location:$('delivery').value,currency:$('currency').value}).select('id').single());check(await db.rpc('submit_rfq',{p_id:row.id}));e.target.reset();await refresh();message('Demande enregistrée et soumise. Référence : '+row.id)}catch(e){message('Demande non soumise : '+e.message,true)}});
+const pendingForms=new WeakSet();
+function guardedSubmit(id,handler){
+ const form=$(id);
+ form.addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(pendingForms.has(form))return;
+  if(navigator.onLine===false){message('Connexion Internet indisponible. Vos saisies restent affichées. Reconnectez-vous avant d’envoyer.',true);return;}
+  pendingForms.add(form);
+  const buttons=Array.from(form.querySelectorAll('button[type="submit"],button:not([type])')).filter(b=>!b.disabled);
+  buttons.forEach(b=>b.disabled=true);
+  form.setAttribute('aria-busy','true');
+  try{await handler(e)}finally{pendingForms.delete(form);form.removeAttribute('aria-busy');buttons.forEach(b=>b.disabled=false);}
+ });
+}
+window.addEventListener('offline',()=>message('Connexion interrompue. Les saisies en cours restent affichées ; aucune opération ne sera renvoyée automatiquement.',true));
+window.addEventListener('online',()=>message('Connexion rétablie. Actualisez les données avant de réessayer une opération dont le résultat est incertain.'));
+guardedSubmit('orgForm',async e=>{try{check(await db.rpc('register_organization',{p_name:$('orgName').value,p_kind:$('orgKind').value,p_province:$('province').value}));e.target.reset();await refresh()}catch(e){message('Entreprise non enregistrée : '+e.message,true)}});
+guardedSubmit('rfqForm',async e=>{let savedId=null;try{
+ const buyer_org_id=$('buyerOrg').value;if(!buyer_org_id)throw Error('Enregistrez une entreprise acheteuse.');
+ const row=check(await db.from('rfqs').insert({buyer_org_id,title:$('title').value,description:$('description').value,delivery_location:$('delivery').value,currency:$('currency').value}).select('id').single());
+ savedId=row.id;
+ check(await db.rpc('submit_rfq',{p_id:savedId}));e.target.reset();await refresh();message('Demande enregistrée et soumise. Référence : '+savedId);
+ }catch(e){if(savedId){e.target.reset();message('Demande enregistrée sous '+savedId+' ; soumission non confirmée. Actualisez puis reprenez le brouillon existant, sans créer une nouvelle demande. '+e.message,true);}else{message('Enregistrement non confirmé. Actualisez vos demandes avant de réessayer afin d’éviter un doublon. '+e.message,true);}}
+});
 $('directorySearch').addEventListener('input',renderDirectory);
 $('showMatches').addEventListener('click',renderMatches);
 $('matchRfq').addEventListener('change',renderMatches);
 $('directoryOrg').addEventListener('change',()=>{const d=directory.find(x=>x.organization_id===$('directoryOrg').value);const o=orgs.find(x=>x.id===$('directoryOrg').value);$('directoryName').value=d?.display_name||o?.name||'';$('directorySpecialization').value=d?.specialization||'';$('directoryProvince').value=d?.province||o?.province||'';$('directoryConsent').checked=false});
-$('directoryForm').addEventListener('submit',async e=>{e.preventDefault();try{const organization_id=$('directoryOrg').value;if(!organization_id)throw Error('Enregistrez une entreprise fournisseur d’abord.');if(!e.target.reportValidity())return;const profile={display_name:$('directoryName').value.trim(),specialization:$('directorySpecialization').value.trim(),province:$('directoryProvince').value.trim()};const existing=check(await db.from('supplier_directory').select('organization_id').eq('organization_id',organization_id).maybeSingle());if(existing){check(await db.from('supplier_directory').update(profile).eq('organization_id',organization_id))}else{check(await db.from('supplier_directory').insert({organization_id,...profile}))}await refresh();message('Votre fiche fournisseur est publiée pour les membres connectés. Elle reste non vérifiée et vous pouvez la retirer.')}catch(e){message('Publication impossible : '+e.message,true)}});
+guardedSubmit('directoryForm',async e=>{try{const organization_id=$('directoryOrg').value;if(!organization_id)throw Error('Enregistrez une entreprise fournisseur d’abord.');if(!e.target.reportValidity())return;const profile={display_name:$('directoryName').value.trim(),specialization:$('directorySpecialization').value.trim(),province:$('directoryProvince').value.trim()};const existing=check(await db.from('supplier_directory').select('organization_id').eq('organization_id',organization_id).maybeSingle());if(existing){check(await db.from('supplier_directory').update(profile).eq('organization_id',organization_id))}else{check(await db.from('supplier_directory').insert({organization_id,...profile}))}await refresh();message('Votre fiche fournisseur est publiée pour les membres connectés. Elle reste non vérifiée et vous pouvez la retirer.')}catch(e){message('Publication impossible : '+e.message,true)}});
 $('removeDirectory').addEventListener('click',async()=>{try{const organization_id=$('directoryOrg').value;if(!organization_id)throw Error('Choisissez une entreprise fournisseur.');check(await db.from('supplier_directory').delete().eq('organization_id',organization_id));await refresh();message('Fiche retirée du répertoire.')}catch(e){message('Retrait impossible : '+e.message,true)}});
-$('inviteForm').addEventListener('submit',async e=>{e.preventDefault();try{const p_rfq=$('inviteRfq').value,p_supplier=$('supplierId').value.trim();if(!p_rfq)throw Error('Aucune demande soumise ne peut être invitée.');if(!$('supplierId').checkValidity())throw Error('L’identifiant fournisseur doit être un UUID valide.');check(await db.rpc('invite_supplier',{p_rfq,p_supplier}));e.target.reset();await refresh();message('Invitation enregistrée. Le fournisseur peut maintenant consulter la demande et proposer son devis.')}catch(e){message('Invitation non enregistrée : '+e.message,true)}});
-$('quoteForm').addEventListener('submit',async e=>{e.preventDefault();try{const [rfq_id,supplier_org_id]=$('invitation').value.split('|');if(!rfq_id||!supplier_org_id)throw Error('Aucune invitation disponible.');check(await db.from('quotes').insert({rfq_id,supplier_org_id,amount:Number($('amount').value),currency:$('quoteCurrency').value,lead_days:Number($('days').value),notes:$('notes').value}));e.target.reset();await refresh();message('Devis transmis et enregistré.')}catch(e){message('Devis non transmis : '+e.message,true)}});
+guardedSubmit('inviteForm',async e=>{try{const p_rfq=$('inviteRfq').value,p_supplier=$('supplierId').value.trim();if(!p_rfq)throw Error('Aucune demande soumise ne peut être invitée.');if(!$('supplierId').checkValidity())throw Error('L’identifiant fournisseur doit être un UUID valide.');check(await db.rpc('invite_supplier',{p_rfq,p_supplier}));e.target.reset();await refresh();message('Invitation enregistrée. Le fournisseur peut maintenant consulter la demande et proposer son devis.')}catch(e){message('Invitation non enregistrée : '+e.message,true)}});
+guardedSubmit('quoteForm',async e=>{try{const [rfq_id,supplier_org_id]=$('invitation').value.split('|');if(!rfq_id||!supplier_org_id)throw Error('Aucune invitation disponible.');check(await db.from('quotes').insert({rfq_id,supplier_org_id,amount:Number($('amount').value),currency:$('quoteCurrency').value,lead_days:Number($('days').value),notes:$('notes').value}));e.target.reset();await refresh();message('Devis transmis et enregistré.')}catch(e){message('Devis non transmis : '+e.message,true)}});
 $('refresh').addEventListener('click',refresh);db.auth.onAuthStateChange((event)=>{setTimeout(async()=>{await load();if(event==='PASSWORD_RECOVERY'){message('Choisissez et confirmez votre nouveau mot de passe.');$('setPasswordForm').scrollIntoView({behavior:'smooth'});$('newSecurePassword').focus()}},0)});load().catch(e=>message('Initialisation impossible : '+e.message,true));
 // Refresh on foreground so suppliers can see new invitations without signing out.
 window.setInterval(async()=>{if(document.visibilityState!=='visible'||!document.getElementById('app')||document.getElementById('app').classList.contains('hide'))return;try{await refresh()}catch(_){/* network errors reported by refresh */}},90000);

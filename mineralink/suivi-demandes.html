@@ -23,7 +23,7 @@ button{background:#0b695a;color:white;border:0;border-radius:7px;font:700 14px s
 <div class="row"><div><strong id="who"></strong><div class="sub">Accès protégé par les règles de la base de données.</div></div><div><button type="button" id="reload">Actualiser les demandes</button><button type="button" class="ghost" id="logout">Me déconnecter</button></div></div>
 </div>
 <div class="stat"><div><strong id="all">0</strong><span>Demandes reçues</span></div><div><strong id="new">0</strong><span>À traiter</span></div><div><strong id="quotes">0</strong><span>Devis proposés</span></div><div><strong id="paid">0</strong><span>Paiements déclarés vérifiés</span></div></div>
-<div class="card"><h2>Conversion commerciale et recettes</h2><div class="stat"><div><strong id="acceptedCount">0</strong><span>Accords déclarés</span></div><div><strong id="acceptedValue">0 USD</strong><span>Valeur proposée des accords (USD)</span></div><div><strong id="pendingCount">0</strong><span>Crédits à vérifier</span></div><div><strong id="conversionRate">0 %</strong><span>Demandes avec accord déclaré</span></div></div><p class="sub">Sur les 250 dernières demandes chargées, hors tests. Les montants proposés ne sont ni des factures ni des sommes encaissées. Un paiement vérifié exige une preuve bancaire distincte.</p></div><div class="note"><strong>Règle de paiement.</strong> Ne sélectionnez « Crédit bancaire vérifié » qu'après consultation d'une preuve bancaire authentique, et jamais sur une capture envoyée par un prospect. Aucun prélèvement ni remboursement n'est déclenché ici. Le statut « Devis accepté » doit reposer sur une réponse écrite du client.</div>
+<div class="card"><h2>Conversion commerciale et recettes</h2><div class="stat"><div><strong id="acceptedCount">0</strong><span>Accords déclarés</span></div><div><strong id="acceptedValue">0 USD</strong><span>Valeur proposée des accords (USD)</span></div><div><strong id="pendingCount">0</strong><span>Crédits à vérifier</span></div><div><strong id="conversionRate">0 %</strong><span>Demandes avec accord déclaré</span></div></div><p class="sub">Sur les 250 dernières demandes chargées, hors tests. Les montants proposés ne sont ni des factures ni des sommes encaissées. Un paiement vérifié exige une preuve bancaire distincte.</p></div><div class="card" aria-labelledby="tradeTitle"><h2 id="tradeTitle">Pilotage des transactions et commissions</h2><p class="sub">Dossiers de commission accessibles à votre compte, 250 derniers au maximum. Un devis sélectionné n'est ni une vente ni un chiffre d'affaires. Les commissions restent des estimations sur devis, même après vérification d'un virement. Aucun volume de vente exécutée ni montant bancaire exact n'est calculé sans données dédiées.</p><div id="tradeStatus" role="status" class="sub">Données non chargées.</div><div id="tradeMetrics"></div><p><a href="commissions.html">Gérer les dossiers de commission</a></p></div><div class="note"><strong>Règle de paiement.</strong> Ne sélectionnez « Crédit bancaire vérifié » qu'après consultation d'une preuve bancaire authentique, et jamais sur une capture envoyée par un prospect. Aucun prélèvement ni remboursement n'est déclenché ici. Le statut « Devis accepté » doit reposer sur une réponse écrite du client.</div>
 <div class="card"><label for="search">Filtrer par entreprise, contact ou référence</label><input id="search" placeholder="Recherche dans les demandes reçues"><div id="list"></div></div></section>
 </main>
 <script type="module">
@@ -55,15 +55,40 @@ function dropdown(map,value){const x=document.createElement('select');for(const 
 async function authorize(){
  const {data,error}=await db.auth.getUser();
  if(error||!data.user||data.user.email!=='makigodef@gmail.com'||!data.user.email_confirmed_at){
-  loggedIn=false;$('login').classList.remove('hide');$('app').classList.add('hide');return;
+  loggedIn=false;tradeGeneration++;leads=[];$('list').replaceChildren();$('tradeMetrics').replaceChildren();$('tradeStatus').textContent='Données non chargées.';$('login').classList.remove('hide');$('app').classList.add('hide');return;
  }
  loggedIn=true;$('who').textContent=data.user.email;
  $('login').classList.add('hide');$('app').classList.remove('hide');await reload();
 }
+function commissionMetrics(rows){
+ const result={USD:{count:0,quote:0,proposed:0,accepted:0,verified:0},CDF:{count:0,quote:0,proposed:0,accepted:0,verified:0}};
+ const agreed=['accepted','awaiting_transfer','reported_transfer','bank_verified'];
+ for(const row of rows){if(!Object.hasOwn(result,row.currency))continue;const m=result[row.currency],q=Number(row.quote_amount),fee=row.estimated_fee===null?NaN:Number(row.estimated_fee);m.count++;if(Number.isFinite(q)&&q>=0)m.quote+=q;if(row.status==='bank_verified')m.verified++;if(!Number.isFinite(fee)||fee<0)continue;if(row.status==='proposed')m.proposed+=fee;else if(agreed.includes(row.status))m.accepted+=fee;}
+ return result;
+}
+let tradeGeneration=0;
+async function reloadTrade(){
+ const generation=++tradeGeneration, target=$('tradeMetrics'),status=$('tradeStatus');
+ target.replaceChildren();status.textContent='Chargement des dossiers accessibles…';
+ try{
+ const {data,error}=await db.from('commission_cases').select('currency,quote_amount,estimated_fee,status').order('created_at',{ascending:false}).limit(250);
+ if(!loggedIn||generation!==tradeGeneration)return;
+ if(error)throw error;
+ const rows=data||[],stats=commissionMetrics(rows);
+ status.textContent=rows.length===250?'Limite atteinte : 250 dossiers affichés, pas un total historique.':'Dossiers accessibles chargés : '+rows.length+'. Aucun flux bancaire n’est interrogé.';
+ for(const [currency,m] of Object.entries(stats)){
+ const heading=node('h3',currency),grid=node('div','','stat');
+ const money=v=>v.toLocaleString('fr-FR',{maximumFractionDigits:2})+' '+currency;
+ const pairs=[[String(m.count),'Dossiers de commission'],[money(m.quote),'Montant des devis associés (pas des ventes)'],[money(m.proposed),'Commissions proposées, estimées'],[money(m.accepted),'Commissions acceptées, estimées'],[String(m.verified),'Dossiers avec crédit déclaré vérifié']];
+ for(const [v,label] of pairs){const cell=node('div');cell.append(node('strong',v),node('span',label));grid.append(cell);}
+ target.append(heading,grid);
+ }
+ }catch(e){if(loggedIn&&generation===tradeGeneration){target.replaceChildren();status.textContent='Données de commission indisponibles : '+String(e.message||e)+'. Aucun total ne peut être déduit.';}}
+}
 async function reload(){
  if(refreshing)return;refreshing=true;
- try{const {data,error}=await db.from('commercial_requests').select('*').order('created_at',{ascending:false}).limit(250);
- if(error){notify('Impossible de charger les demandes : '+error.message,true);return;}
+ try{if(!loggedIn)return;await reloadTrade();if(!loggedIn)return;const {data,error}=await db.from('commercial_requests').select('*').order('created_at',{ascending:false}).limit(250);
+ if(!loggedIn)return;if(error){leads=[];$('list').replaceChildren();notify('Impossible de charger les demandes : '+error.message,true);return;}
  leads=(data||[]).filter(x=>!/@example\.invalid$/i.test(String(x.email||''))&&!/^TEST QA\b/i.test(String(x.company||'')));
  $('all').textContent=String(leads.length);
  $('new').textContent=String(leads.filter(x=>x.status==='new').length);
@@ -89,14 +114,14 @@ function render(){
   if(priority(x)<=2)box.append(node('p',priority(x)===0?'Priorité : vérifier le crédit bancaire':priority(x)===1?'Priorité : accord écrit à traiter':'Priorité : demande de service payant','sub'));
   const s=dropdown(stage,x.status);
   const p=dropdown(payments,x.payment_status);
-  const sum=document.createElement('input');sum.type='number';sum.min='0';sum.step='0.01';sum.placeholder='Montant du devis (facultatif)';sum.value=x.proposal_currency==='USD'?(x.proposal_amount??''):'';
-  const payRef=document.createElement('input');payRef.maxLength=180;payRef.value=x.payment_reference||'';payRef.placeholder='Référence du crédit bancaire vérifiée en privé';
+  const sum=document.createElement('input');sum.type='number';sum.min='0';sum.step='0.01';sum.placeholder='Montant du devis (facultatif)';sum.value=x.proposal_amount??'';const currency=dropdown({USD:'USD',CDF:'CDF'},x.proposal_currency||'USD');
+  const payRef=document.createElement('input');payRef.maxLength=120;payRef.value=x.payment_reference||'';payRef.placeholder='Référence du crédit bancaire vérifiée en privé';
   const note=document.createElement('textarea');note.maxLength=4000;note.value=x.internal_notes||'';note.placeholder='Suivi, lien vers accord client, date, retour…';
   const one=node('div','','row');one.append(field('Étape commerciale',s),field('Paiement',p));
-  const two=node('div','','row');two.append(field('Prix du devis en USD (facultatif)',sum),field('Notes internes',note));
+  const two=node('div','','row');two.append(field('Prix du devis (facultatif)',sum),field('Devise du devis',currency),field('Notes internes',note));
   box.append(one,two,field('Référence bancaire (privée)',payRef));
   const suggested=x.service==='supplier_month'?50:x.service==='buyer_month'?100:null;
-  if(suggested!==null){const price=node('button','Insérer le tarif public : '+suggested+' USD','ghost');price.type='button';price.addEventListener('click',()=>{sum.value=String(suggested);dirty=true;});box.append(price);}
+  if(suggested!==null){const price=node('button','Insérer le tarif public : '+suggested+' USD','ghost');price.type='button';price.addEventListener('click',()=>{sum.value=String(suggested);currency.value='USD';dirty=true;});box.append(price);}
   const verified=document.createElement('input');verified.type='checkbox';verified.id='bank-'+x.id;
   const check=node('label','Je confirme avoir vérifié le crédit directement dans la banque (obligatoire pour le statut payé).');
   check.prepend(verified);
@@ -106,13 +131,15 @@ function render(){
    if(p.value==='verified_by_bank' && x.payment_status!=='verified_by_bank' && (!verified.checked||!payRef.value.trim())){
     notify('Vérification et référence bancaires obligatoires avant de marquer ce dossier comme payé.',true);return;
    }
+   if(sum.value!==''&&(!Number.isFinite(Number(sum.value))||Number(sum.value)<0)){notify('Montant de devis invalide.',true);return;}
+   if(x.payment_status==='verified_by_bank'&&(p.value!==x.payment_status||currency.value!==x.proposal_currency||(sum.value===''?null:Number(sum.value))!==(x.proposal_amount==null?null:Number(x.proposal_amount))||payRef.value.trim()!==(x.payment_reference||''))){notify('Les données d’un crédit vérifié sont protégées dans cet écran. Toute correction exige un rapprochement bancaire séparé.',true);return;}
    save.disabled=true;
    let when=x.payment_verified_at;
    if(p.value==='verified_by_bank'&&!when)when=new Date().toISOString();
    if(p.value!=='verified_by_bank')when=null;
    const update={
     status:s.value,payment_status:p.value,payment_verified_at:when,
-    internal_notes:note.value.trim(),proposal_amount:sum.value===''?null:Number(sum.value),proposal_currency:'USD',payment_reference:p.value==='verified_by_bank'?payRef.value.trim()||x.payment_reference:null
+    internal_notes:note.value.trim(),proposal_amount:sum.value===''?null:Number(sum.value),proposal_currency:currency.value,payment_reference:p.value==='verified_by_bank'?payRef.value.trim()||x.payment_reference||'':''
    };
    const {error}=await db.from('commercial_requests').update(update).eq('id',x.id).select('id').single();
    save.disabled=false;
@@ -127,12 +154,12 @@ function render(){
    if(!Number.isFinite(amount)||amount<=0){notify('Saisissez d’abord un montant de devis positif, puis vérifiez le périmètre.',true);return;}
    const ref='ML-'+x.id.slice(0,8).toUpperCase();
    const lang=leadLanguage(x),w=proposalWords[lang];const subject='MineraLink RDC | '+w[1]+' '+ref;
-   const body=[w[0]+' '+x.contact_name+',','',w[1]+' '+ref,w[2]+': '+(serviceNames[lang][codes.indexOf(x.service)]||x.service),w[3]+': '+x.requirements,w[4]+': '+amount.toFixed(2)+' USD',w[5],w[6],'',w[7],'Godefroy MAKI Nyavi','MineraLink RDC','https://makigodef-lgtm.github.io/maki-digital-services/mineralink/'].join('\n');
+   const body=[w[0]+' '+x.contact_name+',','',w[1]+' '+ref,w[2]+': '+(serviceNames[lang][codes.indexOf(x.service)]||x.service),w[3]+': '+x.requirements,w[4]+': '+amount.toFixed(2)+' '+currency.value,w[5],w[6],'',w[7],'Godefroy MAKI Nyavi','MineraLink RDC','https://makigodef-lgtm.github.io/maki-digital-services/mineralink/'].join('\n');
    location.href='mailto:'+encodeURIComponent(x.email)+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
   });
   const draftButton=node('button','Générer un projet de contrat bilingue','ghost');draftButton.type='button';
   const draftLang=document.createElement('select');for(const [l,n] of Object.entries({'fr':'Français','en':'English','zh-CN':'简体中文','es':'Español','pt':'Português','ar':'العربية','de':'Deutsch','sw':'Kiswahili'}))draftLang.add(new Option(n,l));draftLang.value=leadLanguage(x);
-  draftButton.addEventListener('click',()=>{if(!loggedIn)return;try{const lang=draftLang.value,ref='ML-'+x.id.slice(0,8).toUpperCase();const original=String(x.requirements||'').replace(/^\[Global sourcing; language: [\w-]+\]\s*/,'').replace(/^\[Source: [\w-]+\]\s*/,'');const d={reference:ref,company:x.company,contact:x.contact_name,amount:sum.value,original,service:serviceNames.fr[codes.indexOf(x.service)]||x.service};const fr=window.MLContracts.draft(d,'fr');d.service=serviceNames[lang][codes.indexOf(x.service)]||x.service;const documentText=lang==='fr'?fr:fr+'\n\n====================\n\n'+window.MLContracts.draft(d,lang);const url=URL.createObjectURL(new Blob([documentText],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=ref+'-PROJET-fr-'+lang+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('Projet téléchargé : compléter et faire valider par les parties avant toute signature ou paiement. Aucun statut commercial modifié.');}catch(e){notify('Saisissez un montant positif pour générer le projet de contrat.',true);}});
+  draftButton.addEventListener('click',()=>{if(!loggedIn)return;if(currency.value!=='USD'){notify('Le modèle de contrat actuel est limité aux USD. Faites valider un modèle adapté avant de générer un contrat en CDF.',true);return;}try{const lang=draftLang.value,ref='ML-'+x.id.slice(0,8).toUpperCase();const original=String(x.requirements||'').replace(/^\[Global sourcing; language: [\w-]+\]\s*/,'').replace(/^\[Source: [\w-]+\]\s*/,'');const d={reference:ref,company:x.company,contact:x.contact_name,amount:sum.value,original,service:serviceNames.fr[codes.indexOf(x.service)]||x.service};const fr=window.MLContracts.draft(d,'fr');d.service=serviceNames[lang][codes.indexOf(x.service)]||x.service;const documentText=lang==='fr'?fr:fr+'\n\n====================\n\n'+window.MLContracts.draft(d,lang);const url=URL.createObjectURL(new Blob([documentText],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=ref+'-PROJET-fr-'+lang+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('Projet téléchargé : compléter et faire valider par les parties avant toute signature ou paiement. Aucun statut commercial modifié.');}catch(e){notify('Saisissez un montant positif pour générer le projet de contrat.',true);}});
   box.append(save,proposal,field('Langue du projet de contrat',draftLang),draftButton);target.append(box);
  }
 }
@@ -142,7 +169,7 @@ $('loginForm').addEventListener('submit',async e=>{e.preventDefault();const emai
  if(error){notify('Connexion impossible : '+error.message,true);return;}
  await authorize();
 });
-$('logout').addEventListener('click',async()=>{loggedIn=false;dirty=false;localTranslations.clear();await db.auth.signOut();$('login').classList.remove('hide');$('app').classList.add('hide');});
+$('logout').addEventListener('click',async()=>{loggedIn=false;dirty=false;tradeGeneration++;leads=[];$('tradeMetrics').replaceChildren();$('tradeStatus').textContent='Données non chargées.';$('list').replaceChildren();localTranslations.clear();await db.auth.signOut();$('login').classList.remove('hide');$('app').classList.add('hide');});
 $('reload').addEventListener('click',reload);
 $('search').addEventListener('input',()=>{if(!dirty)render()});
 $('list').addEventListener('input',()=>{dirty=true});$('list').addEventListener('change',()=>{dirty=true});
