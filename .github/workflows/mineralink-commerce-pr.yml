@@ -1,0 +1,21 @@
+name: MineraLink commerce PR validation
+on:
+  pull_request:
+    paths:
+      - 'mineralink/**'
+      - '.github/workflows/mineralink-commerce-pr.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node mineralink/tests/commerce-regression.mjs
+      - run: npm install --no-save --no-audit --no-fund playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - run: node mineralink/tests/browser-commerce.mjs
