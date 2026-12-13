@@ -55,7 +55,7 @@ function dropdown(map,value){const x=document.createElement('select');for(const 
 async function authorize(){
  const {data,error}=await db.auth.getUser();
  if(error||!data.user||data.user.email!=='makigodef@gmail.com'||!data.user.email_confirmed_at){
-  loggedIn=false;$('login').classList.remove('hide');$('app').classList.add('hide');return;
+  loggedIn=false;tradeGeneration++;leads=[];$('list').replaceChildren();$('tradeMetrics').replaceChildren();$('tradeStatus').textContent='Données non chargées.';$('login').classList.remove('hide');$('app').classList.add('hide');return;
  }
  loggedIn=true;$('who').textContent=data.user.email;
  $('login').classList.add('hide');$('app').classList.remove('hide');await reload();
@@ -132,7 +132,7 @@ function render(){
     notify('Vérification et référence bancaires obligatoires avant de marquer ce dossier comme payé.',true);return;
    }
    if(sum.value!==''&&(!Number.isFinite(Number(sum.value))||Number(sum.value)<0)){notify('Montant de devis invalide.',true);return;}
-   if(x.payment_status==='verified_by_bank'&&p.value==='verified_by_bank'&&(currency.value!==x.proposal_currency||String(sum.value)!==String(x.proposal_amount??''))){notify('Un montant ou une devise déjà associés à un crédit vérifié ne peuvent pas être modifiés ici.',true);return;}
+   if(x.payment_status==='verified_by_bank'&&(p.value!==x.payment_status||currency.value!==x.proposal_currency||(sum.value===''?null:Number(sum.value))!==(x.proposal_amount==null?null:Number(x.proposal_amount))||payRef.value.trim()!==(x.payment_reference||''))){notify('Les données d’un crédit vérifié sont protégées dans cet écran. Toute correction exige un rapprochement bancaire séparé.',true);return;}
    save.disabled=true;
    let when=x.payment_verified_at;
    if(p.value==='verified_by_bank'&&!when)when=new Date().toISOString();
